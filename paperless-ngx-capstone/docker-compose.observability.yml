@@ -33,15 +33,10 @@ services:
       - ./observability/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       - ./observability/alertmanager/templates:/etc/alertmanager/templates:ro
       - observability_alertmanager_data:/alertmanager
-    secrets:
-      - alertmanager_smtp_password
     restart: unless-stopped
     networks:
       - default
       - observability-private
-
-  # Configure the local SMTP app password through ALERTMANAGER_SMTP_PASSWORD_FILE.
-  # The secret file is intentionally external to Git.
 
   grafana:
     image: grafana/grafana:12.4.16-ubuntu
@@ -66,6 +61,8 @@ services:
       tempo:
         condition: service_started
     restart: unless-stopped
+    labels:
+      codeforce.component: observability-dashboard
     networks:
       - observability-private
 
@@ -77,7 +74,7 @@ services:
       LOKI_RETENTION_PERIOD: ${LOKI_RETENTION_PERIOD:-168h}
     volumes:
       - ./observability/loki/loki.yml:/etc/loki/loki.yml:ro
-      - ./logs/loki:/loki
+      - observability_loki_data:/loki
     restart: unless-stopped
     networks:
       - observability-private
@@ -155,30 +152,6 @@ services:
     restart: unless-stopped
     networks:
       - observability-private
-
-  # In this overlay the monolith runs the same Paperless image with the
-  # OpenTelemetry Python agent installed; its application source is unchanged.
-  webserver:
-    build:
-      context: ../paperless-ngx-legacy
-      dockerfile: Dockerfile.observability
-    image: codeforce-paperless-monolith-otel:local
-    environment:
-      PAPERLESS_SECRET_KEY: ${PAPERLESS_SECRET_KEY:?Set PAPERLESS_SECRET_KEY in the root .env}
-      OTEL_SERVICE_NAME: paperless-monolith
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
-      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
-      OTEL_TRACES_EXPORTER: otlp
-      OTEL_METRICS_EXPORTER: none
-      OTEL_LOGS_EXPORTER: none
-      OTEL_RESOURCE_ATTRIBUTES: deployment.environment=demo,service.namespace=codeforce-paperless
-      OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED: "false"
-      OTEL_PYTHON_DISABLED_INSTRUMENTATIONS: "logging"
-      OTEL_PYTHON_LOG_CORRELATION: "true"
-      AZURE_SDK_TRACING_IMPLEMENTATION: opentelemetry
-    depends_on:
-      otel-collector:
-        condition: service_started
 
   ocr-service:
     environment:
@@ -279,10 +252,7 @@ networks:
 volumes:
   observability_prometheus_data: {}
   observability_grafana_data: {}
+  observability_loki_data: {}
   observability_tempo_data: {}
   observability_alloy_data: {}
   observability_alertmanager_data: {}
-
-secrets:
-  alertmanager_smtp_password:
-    file: ${ALERTMANAGER_SMTP_PASSWORD_FILE:-./secrets/alertmanager-gmail-app-password}

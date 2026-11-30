@@ -140,9 +140,9 @@ The script:
 
 1. validates required tools and private configuration files;
 2. validates the Compose model without printing interpolated values;
-3. starts the integrated backend;
+3. starts the integrated backend and observability profile;
 4. applies the idempotent Keycloak realm and client configuration;
-5. waits for Keycloak, OCR, and Kong readiness;
+5. waits for Keycloak, OCR, Kong, and Grafana readiness;
 6. starts the sibling React UI unless `--backend-only` is used.
 
 Useful variants:
@@ -162,6 +162,7 @@ Default local endpoints:
 | Kong Gateway | `http://localhost:8085` |
 | OCR API | `http://localhost:8003` unless `OCR_HOST_PORT` is changed |
 | OCR Scalar UI | `http://localhost:8003/scalar` in development |
+| Grafana | `http://localhost:3000` unless `GRAFANA_HOST_PORT` is changed |
 
 Paperless, Search, Elasticsearch, the ACLs, and internal provisioning services are not published directly for browser access. Kong is the intended API entry point.
 
@@ -176,8 +177,8 @@ Run the non-secret health report:
 Validate the Compose model separately when diagnosing configuration:
 
 ```bash
-docker compose config --quiet
-docker compose ps
+docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.observability.yml --profile observability config --quiet
+./check.sh
 ```
 
 Component-specific tests and operational instructions are documented in:

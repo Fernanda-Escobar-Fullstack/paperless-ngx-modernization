@@ -5,6 +5,7 @@ set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 PID_FILE="$ROOT/.runtime/react.pid"
+COMPOSE=(docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.observability.yml --profile observability)
 
 if [[ -f "$PID_FILE" ]]; then
   pid="$(cat "$PID_FILE")"
@@ -22,5 +23,5 @@ if [[ -f "$PID_FILE" ]]; then
 fi
 
 echo 'Stopping Docker services (data and volumes will be preserved)...'
-docker compose stop
+"${COMPOSE[@]}" stop
 printf '\nLocal stack stopped. No volumes were removed.\n'

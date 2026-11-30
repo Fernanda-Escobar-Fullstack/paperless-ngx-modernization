@@ -27,37 +27,23 @@ changing roles, sign out and back in to obtain a token with the updated claims.
 The dashboard queries Prometheus only through Kong at `/api/observability`;
 Prometheus itself has no host port.
 
-## Alerting and email
+## Alerting
 
-The observability profile also starts Prometheus Alertmanager. Prometheus evaluates
-the version-controlled rules in `prometheus/alert-rules.yml` and sends alert state
-to Alertmanager. The initial rules notify when a monitored service/exporter remains
-unreachable for one minute, host CPU stays above 85% for five minutes, or host
-memory stays above 90% for five minutes. Firing and resolved alerts appear in the
-CodeForce Grafana overview; Alertmanager emails both transitions to
-`davidcardonagarcia2511@gmail.com` using the branded HTML template in
-`alertmanager/templates/`.
-
-Before starting the `observability` profile, create a Gmail App Password with
-Google two-step verification enabled and save only that app password (without
-spaces) to `./secrets/alertmanager-gmail-app-password`. Do not use the account's
-normal password or commit the secret. The path can be changed with
-`ALERTMANAGER_SMTP_PASSWORD_FILE` in the ignored root `.env`. Alertmanager reads it
-from a Compose secret at runtime. On Linux hosts, make the file readable only by
-Alertmanager's runtime UID (`65534`):
-
-```sh
-sudo chown 65534:65534 ./secrets/alertmanager-gmail-app-password
-sudo chmod 400 ./secrets/alertmanager-gmail-app-password
-```
+The observability profile starts Prometheus Alertmanager. Prometheus evaluates
+the version-controlled rules in `prometheus/alert-rules.yml` and sends alert
+state to Alertmanager. The initial rules detect unavailable services/exporters,
+sustained host CPU or memory pressure, and OCR worker failures or backlog.
+Firing and resolved alerts appear in the CodeForce Grafana overview. The local
+demo intentionally has no external notification receiver, so it requires no
+email account or SMTP secret.
 
 The compose file does not publish Alertmanager's HTTP port; it remains on private
 networks and uses the default network only for outbound SMTP.
 
-For a safe delivery check, temporarily stop a monitored application service and
-wait for the one-minute `for` interval plus the next scrape/evaluation. The email
-should include the firing alert; after the service is restored, a resolved email
-should follow. Avoid stopping Prometheus or Alertmanager during this test.
+For a safe alert check, temporarily stop a monitored application service and
+wait for the one-minute `for` interval plus the next scrape/evaluation. The
+dashboard should show the firing alert and later its resolved state after the
+service is restored. Avoid stopping Prometheus or Alertmanager during this test.
 The alerts cannot notify if the VM hosting Prometheus and Alertmanager is itself
 down; that requires an external monitor such as Google Cloud Monitoring.
 
@@ -66,16 +52,10 @@ down; that requires an external monitor such as Google Cloud Monitoring.
 Prometheus uses the `observability_prometheus_data` named volume and defaults
 to 7 days of retention, configurable with `PROMETHEUS_RETENTION`. Grafana uses
 `observability_grafana_data`; Tempo uses `observability_tempo_data`; Tempo 3.x
-uses its default trace retention. Loki stores centralized logs under
-`./logs/loki` and defaults to 168 hours of retention, configurable with
-`LOKI_RETENTION_PERIOD` (for example, `336h` for 14 days). Alloy keeps Docker log
-read positions in `observability_alloy_data`. Do not commit log
-contents; `logs/` is ignored by Git. On a Linux VM, prepare the Loki bind mount
-from the repository root so its container user can write to it:
-
-```sh
-sudo mkdir -p logs/loki && sudo chown -R 10001:10001 logs/loki
-```
+uses its default trace retention. Loki stores centralized logs in the
+`observability_loki_data` named volume and defaults to 168 hours of retention,
+configurable with `LOKI_RETENTION_PERIOD` (for example, `336h` for 14 days).
+Alloy keeps Docker log read positions in `observability_alloy_data`.
 Set `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` only in the ignored root
 `.env`; use a unique password. On the demo VM, access Grafana through an SSH
 tunnel instead of exposing port 3000. The OCR worker/control share a temporary
