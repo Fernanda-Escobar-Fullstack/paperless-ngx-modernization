@@ -1,0 +1,30 @@
+publish_frontend:
+  extends: .publish-image-environment
+  stage: publish-image
+  script:
+    - |
+      set -eu
+      image="$CI_REGISTRY_IMAGE/frontend"
+      branch_tag="$CI_COMMIT_REF_SLUG"
+      docker load --input image.tar.gz
+      docker tag "validation/frontend:$CI_COMMIT_SHA" "$image:$CI_COMMIT_SHA"
+      docker tag "validation/frontend:$CI_COMMIT_SHA" "$image:$branch_tag"
+      docker push "$image:$CI_COMMIT_SHA"
+      docker push "$image:$branch_tag"
+  dependencies:
+    - validate_frontend_image
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_COMMIT_BRANCH == "Development"'
+      changes:
+        - .dockerignore
+        - Dockerfile
+        - nginx.conf
+        - package.json
+        - package-lock.json
+        - index.html
+        - vite.config.ts
+        - tsconfig*.json
+        - postcss.config.*
+        - public/**/*
+        - src/**/*

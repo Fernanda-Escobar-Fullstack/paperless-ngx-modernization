@@ -1,0 +1,39 @@
+.publish-image-environment:
+  image: docker:27.5.1-cli
+  services:
+    - name: docker:27.5.1-dind
+      alias: docker
+  before_script:
+    - printf '%s' "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" --username "$CI_REGISTRY_USER" --password-stdin
+    - docker info
+
+.container-build-validation:
+  stage: container-build
+  image: docker:27.5.1-cli
+  services:
+    - name: docker:27.5.1-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: /certs
+    DOCKER_TLS_VERIFY: "1"
+    DOCKER_CERT_PATH: "$DOCKER_TLS_CERTDIR/client"
+  script:
+    - docker info
+    - docker build --pull --file Dockerfile --label "org.opencontainers.image.revision=$CI_COMMIT_SHA" --tag "validation/frontend:$CI_COMMIT_SHA" .
+    - docker save --output image.tar "validation/frontend:$CI_COMMIT_SHA"
+    - gzip -1 image.tar
+    - chmod 644 image.tar.gz
+  artifacts:
+    paths:
+      - image.tar.gz
+    expire_in: 1 day
+
+.container-scanning-base:
+  extends: container_scanning
+  stage: security-scan
+  allow_failure: false
+  variables:
+    CS_DISABLE_LANGUAGE_VULNERABILITY_SCAN: "false"
+    CS_DOCKERFILE_PATH: Dockerfile
+    GIT_STRATEGY: fetch

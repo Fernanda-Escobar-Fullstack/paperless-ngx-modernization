@@ -1,0 +1,36 @@
+.ui-validation-rules:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
+ui_lint_typecheck_build:
+  stage: build
+  image: node:24-bookworm-slim
+  script:
+    - npm ci
+    - npm run lint
+    - npm run typecheck
+    - npm run build
+  extends: .ui-validation-rules
+
+ui_unit_tests:
+  stage: test
+  image: node:24-bookworm-slim
+  script:
+    - npm ci
+    - npm test
+  extends: .ui-validation-rules
+
+ui_e2e:
+  stage: test
+  image: mcr.microsoft.com/playwright:v1.65.1-noble
+  script:
+    - npm ci
+    - npm run test:e2e
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - test-results/
+      - playwright-report/
+  extends: .ui-validation-rules

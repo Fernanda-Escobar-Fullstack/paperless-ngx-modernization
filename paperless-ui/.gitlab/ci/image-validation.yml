@@ -1,0 +1,30 @@
+validate_frontend_image:
+  extends: .container-build-validation
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: &frontend_image_inputs
+        - .gitlab-ci.yml
+        - .gitlab/ci/**/*
+        - .dockerignore
+        - Dockerfile
+        - nginx.conf
+        - package.json
+        - package-lock.json
+        - index.html
+        - vite.config.ts
+        - tsconfig*.json
+        - postcss.config.*
+        - public/**/*
+        - src/**/*
+    - if: '$CI_COMMIT_BRANCH'
+      changes: *frontend_image_inputs
+
+scan_frontend_image:
+  extends: .container-scanning-base
+  variables:
+    CS_IMAGE: archive://image.tar.gz
+  dependencies:
+    - validate_frontend_image
+  rules:
+    - !reference [validate_frontend_image, rules]

@@ -1,0 +1,36 @@
+# Dependencies and generated build products
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+.vite/
+.turbo/
+.cache/
+*.tsbuildinfo
+
+# Private environment files; committed examples remain allowed
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Package-manager and tool logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.npm/
+.pnpm-store/
+
+# Editors and operating systems
+.idea/
+.vscode/
+.fleet/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
