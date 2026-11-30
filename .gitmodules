@@ -1,0 +1,3 @@
+[submodule "paperless-ngx-legacy"]
+	path = paperless-ngx-legacy
+	url = https://github.com/paperless-ngx/paperless-ngx.git
