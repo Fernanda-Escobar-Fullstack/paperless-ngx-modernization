@@ -1,0 +1,11 @@
+.git/
+.vs/
+**/bin/
+**/obj/
+**/.env
+**/.env.*
+**/TestResults/
+**/.git/
+**/node_modules/
+**/dist/
+prototype/tests/results/

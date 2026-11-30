@@ -1,0 +1,74 @@
+# Editors and operating systems
+.idea/
+.vscode/
+.fleet/
+.vs/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# .NET build and test output
+**/bin/
+**/obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+**/TestResults/
+**/coverage/
+
+# Python environments, bytecode and tool caches
+**/.venv/
+**/venv/
+**/.tox/
+**/.nox/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/.pyright/
+**/__pycache__/
+*.py[cod]
+**/.coverage
+**/.coverage.*
+**/coverage.xml
+**/htmlcov/
+
+# Node.js dependencies, caches and generated output
+**/node_modules/
+**/dist/
+**/.vite/
+**/.turbo/
+**/.cache/
+**/.npm/
+**/.pnpm-store/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Logs and local runtime files
+*.log
+/logs/
+/.runtime/
+*.pid
+*.pid.lock
+
+# Secrets and private environment files at every depth
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.*.example
+/secrets/
+**/secrets/
+
+# Test and generated reports
+/labs/integration-testing/test-results/
+/labs/integration-testing/playwright-report/
+/prototype/tests/results/
+
+# Deprecated local UI copy; the React project is maintained as a sibling.
+/UI/

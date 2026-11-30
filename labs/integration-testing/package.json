@@ -1,0 +1,15 @@
+{
+  "name": "paperless-integration-lab",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Isolated Playwright integration tests for the Paperless capstone",
+  "scripts": {
+    "test": "npm run test:ui && npm run test:ocr",
+    "test:ui": "playwright test --config playwright.ui.config.ts",
+    "test:ocr": "playwright test --config playwright.ocr.config.ts",
+    "test:list": "playwright test --config playwright.ui.config.ts --list && playwright test --config playwright.ocr.config.ts --list"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.62.1"
+  }
+}

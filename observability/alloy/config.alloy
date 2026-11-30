@@ -1,0 +1,70 @@
+discovery.docker "local" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "containers" {
+  targets = discovery.docker.local.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+
+  rule {
+    target_label = "job"
+    replacement  = "docker"
+  }
+}
+
+loki.source.docker "local" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.relabel.containers.output
+  labels        = { platform = "docker" }
+  forward_to    = [loki.process.redact.receiver]
+  relabel_rules = discovery.relabel.containers.rules
+}
+
+loki.process "redact" {
+  stage.docker {}
+
+  // Remove request query strings and credentials before sending any log line
+  // to Loki. Search terms and bearer tokens must not enter the log store.
+  stage.replace {
+    expression = "(?i)(bearer\\s+)[A-Za-z0-9._~+/-]+=*"
+    replace    = "$1[REDACTED]"
+  }
+
+  stage.replace {
+    expression = "\\?[^\" ]*"
+    replace    = "?[REDACTED]"
+  }
+
+  // Only low-cardinality fields become labels. Event text and trace IDs stay
+  // in the log line so they cannot explode Loki's index cardinality.
+  stage.json {
+    expressions = {
+      level   = "level",
+      service = "service",
+    }
+  }
+
+  stage.labels {
+    values = {
+      level = "level",
+    }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

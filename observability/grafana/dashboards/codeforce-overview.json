@@ -1,0 +1,245 @@
+{
+  "annotations": {"list": []},
+  "editable": false,
+  "graphTooltip": 1,
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Scrape targets up",
+      "description": "Targets scraped by Prometheus that are currently healthy.",
+      "gridPos": {"h": 4, "w": 6, "x": 0, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "sum(up{job=~\"kong|ocr-api|ocr-acl|ocr-control|search-api|search-acl|prometheus|alertmanager|containers|host\"})", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "short", "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "green", "value": 10}]}}, "overrides": []},
+      "options": {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}}
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Service health",
+      "description": "Prometheus scrape status by service. A value of 1 means the endpoint is reachable; 0 means it is down or unreachable.",
+      "gridPos": {"h": 8, "w": 18, "x": 6, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "up{job=~\"kong|ocr-api|ocr-acl|ocr-control|search-api|search-acl|prometheus|alertmanager|containers|host\"}", "format": "table", "instant": true, "refId": "A", "legendFormat": "{{job}}"}],
+      "fieldConfig": {"defaults": {"custom": {"align": "auto", "cellOptions": {"type": "color-background"}, "inspect": false}, "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "green", "value": 1}]}}, "overrides": [{"matcher": {"id": "byName", "options": "Value"}, "properties": [{"id": "displayName", "value": "Healthy (1 = up)"}, {"id": "unit", "value": "short"}]}]},
+      "options": {"showHeader": true, "cellHeight": "sm", "sortBy": [{"displayName": "job", "desc": false}]}
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Requests received",
+      "description": "Incoming HTTP requests per second observed by Kong over the last five minutes.",
+      "gridPos": {"h": 4, "w": 6, "x": 0, "y": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "sum(rate(kong_http_requests_total[5m])) or vector(0)", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "reqps", "decimals": 2}, "overrides": []},
+      "options": {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}}
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Client errors (4xx)",
+      "description": "4xx responses per second returned through Kong over the last five minutes.",
+      "gridPos": {"h": 4, "w": 6, "x": 6, "y": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "sum(rate(kong_http_requests_total{code=~\"4..\"}[5m])) or vector(0)", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "reqps", "decimals": 2, "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "orange", "value": 0.1}, {"color": "red", "value": 1}]}}, "overrides": []},
+      "options": {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}}
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Server errors (5xx)",
+      "description": "5xx responses per second returned through Kong over the last five minutes.",
+      "gridPos": {"h": 4, "w": 6, "x": 12, "y": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "sum(rate(kong_http_requests_total{code=~\"5..\"}[5m])) or vector(0)", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "reqps", "decimals": 2, "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "orange", "value": 0.05}, {"color": "red", "value": 0.5}]}}, "overrides": []},
+      "options": {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}}
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Server error rate",
+      "description": "Percentage of Kong requests that returned a 5xx response during the last five minutes.",
+      "gridPos": {"h": 4, "w": 6, "x": 18, "y": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "100 * (sum(rate(kong_http_requests_total{code=~\"5..\"}[5m])) or vector(0)) / clamp_min((sum(rate(kong_http_requests_total[5m])) or vector(0)), 1e-9)", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "percent", "decimals": 2, "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "orange", "value": 1}, {"color": "red", "value": 5}]}}, "overrides": []},
+      "options": {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}}
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Gateway traffic and HTTP errors",
+      "description": "Request and 4xx/5xx response rates measured at Kong.",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 12},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "sum(rate(kong_http_requests_total[5m]))", "legendFormat": "Requests/s", "refId": "A"},
+        {"expr": "sum(rate(kong_http_requests_total{code=~\"4..\"}[5m])) or vector(0)", "legendFormat": "4xx/s", "refId": "B"},
+        {"expr": "sum(rate(kong_http_requests_total{code=~\"5..\"}[5m])) or vector(0)", "legendFormat": "5xx/s", "refId": "C"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "reqps", "custom": {"drawStyle": "line", "lineInterpolation": "smooth", "lineWidth": 2, "showPoints": "never", "spanNulls": false}}, "overrides": []},
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "HTTP latency p95 by service",
+      "description": "95th percentile request duration for instrumented HTTP services. Missing series mean that service does not expose this histogram.",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 12},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "histogram_quantile(0.95, sum by (le, job) (rate({__name__=~\".*http_request_duration_seconds_bucket\",job=~\"kong|ocr-api|ocr-acl|ocr-control|search-api|search-acl\"}[5m])))", "legendFormat": "{{job}}", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "s", "decimals": 3}, "overrides": []},
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "OCR job outcomes",
+      "description": "OCR submissions, terminal outcomes and retries per second over the last five minutes.",
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 20},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "sum(rate(ocr_jobs_submitted_total[5m])) or vector(0)", "legendFormat": "submitted/s", "refId": "A"},
+        {"expr": "sum(rate(ocr_jobs_total{status=\"succeeded\"}[5m])) or vector(0)", "legendFormat": "succeeded/s", "refId": "B"},
+        {"expr": "sum(rate(ocr_jobs_total{status=\"failed\"}[5m])) or vector(0)", "legendFormat": "failed/s", "refId": "C"},
+        {"expr": "sum(rate(ocr_jobs_total{status=\"cancelled\"}[5m])) or vector(0)", "legendFormat": "cancelled/s", "refId": "D"},
+        {"expr": "sum(rate(ocr_job_retries_total[5m])) or vector(0)", "legendFormat": "retries/s", "refId": "E"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "ops"}, "overrides": []},
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}
+    },
+    {
+      "id": 18,
+      "type": "stat",
+      "title": "OCR backlog",
+      "description": "Jobs currently queued or processing. Warning begins at the agreed threshold of 10.",
+      "gridPos": {"h": 8, "w": 4, "x": 8, "y": 20},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "ocr_jobs_backlog or vector(0)", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "short", "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "orange", "value": 10}, {"color": "red", "value": 25}]}}, "overrides": []},
+      "options": {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}}
+    },
+    {
+      "id": 19,
+      "type": "stat",
+      "title": "OCR worker readiness",
+      "description": "One means at least one OCR worker answers a Celery ping; zero means no worker is ready.",
+      "gridPos": {"h": 8, "w": 4, "x": 12, "y": 20},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "ocr_worker_ready or vector(0)", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "short", "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "green", "value": 1}]}}, "overrides": []},
+      "options": {"colorMode": "background", "graphMode": "none", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}}
+    },
+    {
+      "id": 20,
+      "type": "timeseries",
+      "title": "OCR processing and queue wait p95",
+      "description": "95th percentile OCR processing duration and time spent waiting before the first worker attempt.",
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 20},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {"expr": "histogram_quantile(0.95, sum by (le) (rate(ocr_job_duration_seconds_bucket[5m])))", "legendFormat": "processing p95", "refId": "A"},
+        {"expr": "histogram_quantile(0.95, sum by (le) (rate(ocr_queue_wait_duration_seconds_bucket[5m])))", "legendFormat": "queue wait p95", "refId": "B"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "s", "decimals": 2}, "overrides": []},
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Container CPU by service",
+      "description": "CPU consumption for application containers; monitoring stack containers are excluded.",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 28},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "sum by (name) (rate(container_cpu_usage_seconds_total{name=~\".+\",name!~\".*(prometheus|grafana|loki|tempo|alloy|otel-collector|cadvisor|node-exporter).*\"}[5m])) * 100", "legendFormat": "{{name}}", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "percent", "decimals": 2}, "overrides": []},
+      "options": {"legend": {"displayMode": "table", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Container memory by service",
+      "description": "Container working-set memory; monitoring stack containers are excluded.",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 28},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "sum by (name) (container_memory_working_set_bytes{name=~\".+\",name!~\".*(prometheus|grafana|loki|tempo|alloy|otel-collector|cadvisor|node-exporter).*\"})", "legendFormat": "{{name}}", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "bytes", "decimals": 1}, "overrides": []},
+      "options": {"legend": {"displayMode": "table", "placement": "bottom"}, "tooltip": {"mode": "multi", "sort": "desc"}}
+    },
+    {
+      "id": 12,
+      "type": "logs",
+      "title": "Gateway logs · Kong",
+      "description": "Gateway access and error logs. Correlate failures with the request correlation ID.",
+      "gridPos": {"h": 10, "w": 12, "x": 0, "y": 36},
+      "datasource": {"type": "loki", "uid": "loki"},
+      "targets": [{"expr": "{service=\"kong\"}", "refId": "A"}],
+      "options": {"showTime": true, "showLabels": true, "showCommonLabels": false, "wrapLogMessage": true, "prettifyLogMessage": true, "enableLogDetails": true, "sortOrder": "Descending"}
+    },
+    {
+      "id": 13,
+      "type": "logs",
+      "title": "OCR logs",
+      "description": "OCR API, ACL, control API and worker logs.",
+      "gridPos": {"h": 10, "w": 12, "x": 12, "y": 36},
+      "datasource": {"type": "loki", "uid": "loki"},
+      "targets": [{"expr": "{service=~\"ocr-acl|ocr-control|ocr-service|ocr-worker\"}", "refId": "A"}],
+      "options": {"showTime": true, "showLabels": true, "showCommonLabels": false, "wrapLogMessage": true, "prettifyLogMessage": true, "enableLogDetails": true, "sortOrder": "Descending"}
+    },
+    {
+      "id": 14,
+      "type": "logs",
+      "title": "Search logs",
+      "description": "Search API and ACL logs.",
+      "gridPos": {"h": 10, "w": 12, "x": 0, "y": 46},
+      "datasource": {"type": "loki", "uid": "loki"},
+      "targets": [{"expr": "{service=~\"search-acl|search-service\"}", "refId": "A"}],
+      "options": {"showTime": true, "showLabels": true, "showCommonLabels": false, "wrapLogMessage": true, "prettifyLogMessage": true, "enableLogDetails": true, "sortOrder": "Descending"}
+    },
+    {
+      "id": 15,
+      "type": "logs",
+      "title": "Paperless and IAM logs",
+      "description": "Legacy Paperless monolith, Keycloak and user provisioning logs.",
+      "gridPos": {"h": 10, "w": 12, "x": 12, "y": 46},
+      "datasource": {"type": "loki", "uid": "loki"},
+      "targets": [{"expr": "{service=~\"webserver|keycloak|paperless-user-provisioner\"}", "refId": "A"}],
+      "options": {"showTime": true, "showLabels": true, "showCommonLabels": false, "wrapLogMessage": true, "prettifyLogMessage": true, "enableLogDetails": true, "sortOrder": "Descending"}
+    },
+    {
+      "id": 16,
+      "type": "stat",
+      "title": "Active alerts",
+      "description": "Number of firing Prometheus alerts currently reported by the monitoring stack.",
+      "gridPos": {"h": 4, "w": 6, "x": 0, "y": 56},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "sum(ALERTS{alertstate=\"firing\"}) or vector(0)", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "short", "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "orange", "value": 1}, {"color": "red", "value": 3}]}}, "overrides": []},
+      "options": {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}}
+    },
+    {
+      "id": 17,
+      "type": "table",
+      "title": "Alerts requiring attention",
+      "description": "Current firing alerts with their service, severity, and target labels.",
+      "gridPos": {"h": 8, "w": 18, "x": 6, "y": 56},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "ALERTS{alertstate=\"firing\"}", "format": "table", "instant": true, "refId": "A"}],
+      "fieldConfig": {"defaults": {"custom": {"align": "auto", "cellOptions": {"type": "color-background"}, "inspect": false}, "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "red", "value": 1}]}}, "overrides": []},
+      "options": {"showHeader": true, "cellHeight": "sm", "sortBy": [{"displayName": "severity", "desc": true}]}
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 41,
+  "tags": ["codeforce", "observability", "admin-dashboard"],
+  "templating": {"list": []},
+  "time": {"from": "now-1h", "to": "now"},
+  "timezone": "browser",
+  "title": "CodeForce | System overview",
+  "uid": "codeforce-system-overview",
+  "version": 5
+}

@@ -1,0 +1,303 @@
+name: codeforce-paperless
+include:
+  - path: IAM/docker-compose.yml
+    env_file:
+      - IAM/.env
+  - path: services/ocr/docker-compose.yml
+    env_file:
+      - services/ocr/.env
+  - path: ../paperless-ngx-legacy/docker/compose/docker-compose.postgres-tika.yml
+
+services:
+  search-acl-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: search_acl
+      POSTGRES_USER: search_acl
+      POSTGRES_PASSWORD: ${SEARCH_ACL_STATE_STORE_PASSWORD:?Set SEARCH_ACL_STATE_STORE_PASSWORD in the root .env}
+    volumes:
+      - search_acl_state:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U search_acl -d search_acl"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    networks:
+      - search-acl-private
+
+  search-acl:
+    build:
+      context: .
+      dockerfile: ACL/Search/Dockerfile
+    env_file:
+      - ACL/Search/.env
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      PAPERLESS_API_BASE_URL: http://kong:8000/api/
+      KEYCLOAK_TOKEN_URL: http://keycloak:8080/realms/paperless/protocol/openid-connect/token
+      KEYCLOAK_CLIENT_ID: codeforce-paperless-user-provisioner
+      DATABASE_URL: Host=search-acl-db;Port=5432;Database=search_acl;Username=search_acl;Password=${SEARCH_ACL_STATE_STORE_PASSWORD:?Set SEARCH_ACL_STATE_STORE_PASSWORD in the root .env};Pooling=true;Maximum Pool Size=20;Timeout=5;Command Timeout=30
+      REDIS_CONNECTION_STRING: redis:6379,abortConnect=false
+      SEARCH_ACL_REDIS_STREAM: paperless.search.events
+      SEARCH_ACL_POLL_INTERVAL_SECONDS: ${SEARCH_ACL_POLL_INTERVAL_SECONDS:-30}
+      SEARCH_ACL_PAGE_SIZE: ${SEARCH_ACL_PAGE_SIZE:-100}
+      SEARCH_ACL_OUTBOX_BATCH_SIZE: ${SEARCH_ACL_OUTBOX_BATCH_SIZE:-100}
+    depends_on:
+      search-acl-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+      gateway-configure:
+        condition: service_completed_successfully
+      search-index-migrate:
+        condition: service_completed_successfully
+      webserver:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - default
+      - search-acl-private
+
+  # Search runtime expected by the existing Kong route and the Search ACL
+  # Redis Streams consumer.
+  search-service:
+    build:
+      context: ./services/search
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: "8000"
+      SERVICE_NAME: search-microservice
+      API_PREFIX: api/v1
+      ELASTICSEARCH_NODE: http://search-elasticsearch:9200
+      ELASTICSEARCH_INDEX: ${SEARCH_ELASTICSEARCH_INDEX:-codeforce-db-poc-documents-v2}
+      ELASTICSEARCH_USERNAME: elastic
+      ELASTICSEARCH_PASSWORD: ${SEARCH_ELASTIC_PASSWORD:?Set SEARCH_ELASTIC_PASSWORD in the root .env}
+      ELASTICSEARCH_REJECT_UNAUTHORIZED: "false"
+      SEARCH_SEMANTIC_ENABLED: "true"
+      SEARCH_SEMANTIC_MIN_SIMILARITY: ${SEARCH_SEMANTIC_MIN_SIMILARITY:-0.82}
+      SEARCH_EMBEDDING_MODEL: ${SEARCH_EMBEDDING_MODEL:-Xenova/multilingual-e5-small}
+      SEARCH_MODEL_CACHE_DIR: /home/node/.cache/huggingface
+      REDIS_URL: redis://redis:6379
+      REDIS_STREAM_SEARCH: paperless.search.events
+      REDIS_STREAM_OCR: paperless.ocr.jobs
+      REDIS_STREAM_DLQ: paperless.dead-letter-queue
+      REDIS_CONSUMER_GROUP: search-indexers-v2
+      REDIS_MAX_RETRIES: "3"
+    depends_on:
+      search-index-migrate:
+        condition: service_completed_successfully
+      search-elasticsearch:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:8000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    networks:
+      - search-engine-private
+      - search-broker-private
+      - search-gateway-private
+    volumes:
+      - search_model_cache:/home/node/.cache/huggingface
+
+  # Idempotent initial backfill. Existing Search and ACL services wait until
+  # the new semantic index has been built successfully.
+  search-index-migrate:
+    build:
+      context: ./services/search
+      dockerfile: Dockerfile
+    command: ["node", "dist/cli/reindex-semantic-index.js"]
+    environment:
+      NODE_ENV: production
+      ELASTICSEARCH_NODE: http://search-elasticsearch:9200
+      ELASTICSEARCH_INDEX: ${SEARCH_ELASTICSEARCH_INDEX:-codeforce-db-poc-documents-v2}
+      ELASTICSEARCH_REINDEX_SOURCE_INDEX: ${SEARCH_ELASTICSEARCH_REINDEX_SOURCE_INDEX:-codeforce-db-poc-documents}
+      ELASTICSEARCH_USERNAME: elastic
+      ELASTICSEARCH_PASSWORD: ${SEARCH_ELASTIC_PASSWORD:?Set SEARCH_ELASTIC_PASSWORD in the root .env}
+      SEARCH_EMBEDDING_MODEL: ${SEARCH_EMBEDDING_MODEL:-Xenova/multilingual-e5-small}
+      SEARCH_MODEL_CACHE_DIR: /home/node/.cache/huggingface
+    depends_on:
+      search-elasticsearch:
+        condition: service_healthy
+    restart: "no"
+    networks:
+      - search-engine-private
+    volumes:
+      - search_model_cache:/home/node/.cache/huggingface
+
+  search-elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.6
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"
+      ELASTIC_PASSWORD: ${SEARCH_ELASTIC_PASSWORD:?Set SEARCH_ELASTIC_PASSWORD in the root .env}
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    volumes:
+      - search_elasticsearch_data:/usr/share/elasticsearch/data
+    mem_limit: 2g
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'curl --silent --fail --max-time 8 --user "elastic:$${ELASTIC_PASSWORD}" http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow\&timeout=5s > /dev/null'
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 90s
+    restart: unless-stopped
+    networks:
+      - search-engine-private
+
+  paperless-user-provisioner-bootstrap:
+    extends:
+      file: ../paperless-ngx-legacy/docker/compose/docker-compose.postgres-tika.yml
+      service: webserver
+    entrypoint:
+      - python
+      - /usr/src/paperless/src/manage.py
+      - shell
+      - -c
+      - exec(open('/opt/bootstrap-paperless-service-user.py').read())
+    environment:
+      PAPERLESS_SECRET_KEY: ${PAPERLESS_SECRET_KEY:?Set PAPERLESS_SECRET_KEY in the root .env}
+    ports: !reset []
+    volumes:
+      - ./IAM/UserProvisioner/bootstrap-paperless-service-user.py:/opt/bootstrap-paperless-service-user.py:ro
+    restart: "no"
+    depends_on:
+      webserver:
+        condition: service_started
+
+  ocr-acl:
+    build:
+      context: .
+      dockerfile: ACL/OCR/Dockerfile
+    env_file:
+      - ACL/OCR/.env
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      OCR_SERVICE_URL: http://ocr-service:8000
+      OCR_ACL_OPERATION_ENDPOINT: http://kong:8000
+      OCR_ACL_MONOLITH_API_KEY: ${OCR_ACL_MONOLITH_API_KEY:?Set OCR_ACL_MONOLITH_API_KEY in the root .env}
+      KEYCLOAK_TOKEN_URL: http://keycloak:8080/realms/paperless/protocol/openid-connect/token
+      KEYCLOAK_ACL_CLIENT_ID: codeforce-paperless-ocr-acl
+      OCR_JOB_TIMEOUT_SECONDS: "330"
+      OCR_POLL_INTERVAL_MS: "500"
+      OCR_LANGUAGES: ${OCR_LANGUAGES:-eng}
+      OCR_MODE: ${OCR_MODE:-auto}
+      OCR_OUTPUT_TYPE: ${OCR_OUTPUT_TYPE:-pdfa}
+      OCR_CLEAN: ${OCR_CLEAN:-clean}
+      OCR_PAGES: ${OCR_PAGES:-}
+      OCR_IMAGE_DPI: ${OCR_IMAGE_DPI:-}
+      OCR_DESKEW: ${OCR_DESKEW:-true}
+      OCR_ROTATE_PAGES: ${OCR_ROTATE_PAGES:-true}
+      OCR_ROTATE_PAGES_THRESHOLD: ${OCR_ROTATE_PAGES_THRESHOLD:-12}
+      OCR_MAX_IMAGE_PIXELS: ${OCR_MAX_IMAGE_PIXELS:-}
+      OCR_COLOR_CONVERSION_STRATEGY: ${OCR_COLOR_CONVERSION_STRATEGY:-RGB}
+    ports:
+      - "127.0.0.1:8082:8080"
+    depends_on:
+      ocr-service:
+        condition: service_started
+      keycloak:
+        condition: service_started
+
+  paperless-user-provisioner:
+    build:
+      context: ./IAM/UserProvisioner
+      dockerfile: Dockerfile
+    env_file:
+      - IAM/.env
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      KEYCLOAK_TOKEN_URL: http://keycloak:8080/realms/paperless/protocol/openid-connect/token
+      KEYCLOAK_CLIENT_ID: codeforce-paperless-user-provisioner
+      PAPERLESS_API_BASE_URL: http://kong:8000/api/
+    networks:
+      - paperless-provisioning
+    depends_on:
+      paperless-user-provisioner-bootstrap:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_started
+      gateway-configure:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  kong:
+    image: kong:3.9.1
+    depends_on:
+      ocr-acl:
+        condition: service_started
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /etc/kong/paperless-bootstrap.yml
+      KONG_PROXY_LISTEN: 0.0.0.0:8000
+      KONG_ADMIN_LISTEN: 0.0.0.0:8001
+      KONG_STATUS_LISTEN: 0.0.0.0:8100
+      KONG_PLUGINS: bundled,codeforce-gateway,codeforce-claims
+      KONG_NGINX_HTTP_CLIENT_MAX_BODY_SIZE: 70m
+      KONG_LOG_LEVEL: info
+    networks:
+      - default
+      - paperless-provisioning
+      - search-gateway-private
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:8085:8000"
+    volumes:
+      - ./gateway/kong/paperless-bootstrap.yml:/etc/kong/paperless-bootstrap.yml:ro
+      - ./gateway/plugins/codeforce-gateway:/usr/local/share/lua/5.1/kong/plugins/codeforce-gateway:ro
+      - ./gateway/plugins/codeforce-claims:/usr/local/share/lua/5.1/kong/plugins/codeforce-claims:ro
+    healthcheck:
+      test: ["CMD", "kong", "health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  gateway-configure:
+    build:
+      context: ./gateway
+      dockerfile: Dockerfile.configurator
+    env_file:
+      - IAM/.env
+    environment:
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/paperless/protocol/openid-connect/certs
+      KONG_ADMIN_URL: http://kong:8001
+      KEYCLOAK_UI_ORIGIN: ${CODEFORCES_UI_ORIGIN:-http://localhost:5173}
+      PAPERLESS_UPSTREAM_URL: ${PAPERLESS_UPSTREAM_URL:-http://webserver:8000}
+      OCR_URL: http://ocr-service:8000
+      OCR_ACL_URL: http://ocr-acl:8080
+    depends_on:
+      kong:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+
+networks:
+  default: {}
+  search-acl-private:
+    internal: true
+  search-engine-private:
+    internal: true
+  search-gateway-private:
+    internal: true
+
+volumes:
+  search_acl_state: {}
+  search_elasticsearch_data: {}
+  search_model_cache: {}

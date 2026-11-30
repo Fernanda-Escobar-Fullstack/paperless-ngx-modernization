@@ -1,0 +1,215 @@
+# OCR Service CI/CD Pipeline
+
+# ==============================================================================
+# 1. LINT
+# ==============================================================================
+lint_ocr_worker:
+  stage: lint
+  extends: .python-base
+  script:
+    - pip install --no-cache-dir flake8
+    - flake8 services/ocr/worker/ --count --select=E9,F63,F7,F82 --show-source --statistics
+  rules:
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH || $CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - services/ocr/worker/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/templates.yml
+        - .gitlab/ci/ocr.yml
+
+# ==============================================================================
+# 2. BUILD
+# ==============================================================================
+build_ocr_service:
+  stage: build
+  extends: .dotnet-base
+  script:
+    - dotnet build services/ocr/src/OcrService.Api/OcrService.Api.csproj -c Release
+  rules:
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH || $CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - services/ocr/src/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/templates.yml
+        - .gitlab/ci/ocr.yml
+
+build_ocr_acl:
+  stage: build
+  extends: .dotnet-base
+  script:
+    - dotnet build ACL/OCR/OcrAcl.Api.csproj -c Release
+  rules:
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH || $CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - ACL/OCR/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/templates.yml
+        - .gitlab/ci/ocr.yml
+
+# ==============================================================================
+# 3. TEST
+# ==============================================================================
+test_ocr_application:
+  stage: test
+  extends: .dotnet-base
+  script:
+    - dotnet test services/ocr/tests/OcrService.Application.Tests/OcrService.Application.Tests.csproj -c Release
+  rules:
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH || $CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - services/ocr/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/templates.yml
+        - .gitlab/ci/ocr.yml
+
+test_ocr_contracts:
+  stage: test
+  extends: .dotnet-base
+  variables:
+    OCR_INTERNAL_KEY: "ci-pipeline-mock-internal-key-32chars"
+  script:
+    - dotnet test services/ocr/tests/OcrService.Api.Contract.Tests/OcrService.Api.Contract.Tests.csproj -c Release
+  rules:
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH || $CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - services/ocr/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/templates.yml
+        - .gitlab/ci/ocr.yml
+
+# ==============================================================================
+# 4. DOCKER BUILD (Validation)
+# ==============================================================================
+docker_ocr_service:
+  extends: .docker-build-base
+  variables:
+    IMAGE_NAME: ocr-service
+    DOCKERFILE_PATH: services/ocr/Dockerfile
+    BUILD_CONTEXT: services/ocr
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - services/ocr/src/**/*
+        - services/ocr/Dockerfile
+        - services/ocr/.dockerignore
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/ocr.yml
+    - if: '$CI_COMMIT_BRANCH == "Development"'
+      changes:
+        - services/ocr/src/**/*
+        - services/ocr/Dockerfile
+        - services/ocr/.dockerignore
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/ocr.yml
+
+docker_ocr_worker:
+  extends: .docker-build-base
+  variables:
+    IMAGE_NAME: ocr-worker
+    DOCKERFILE_PATH: services/ocr/worker/Dockerfile
+    BUILD_CONTEXT: services/ocr
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - services/ocr/worker/**/*
+        - services/ocr/.dockerignore
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/ocr.yml
+    - if: '$CI_COMMIT_BRANCH == "Development"'
+      changes:
+        - services/ocr/worker/**/*
+        - services/ocr/.dockerignore
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/ocr.yml
+
+docker_ocr_acl:
+  extends: .docker-build-base
+  variables:
+    IMAGE_NAME: ocr-acl
+    DOCKERFILE_PATH: ACL/OCR/Dockerfile
+    BUILD_CONTEXT: .
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - ACL/OCR/**/*
+        - .dockerignore
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/ocr.yml
+    - if: '$CI_COMMIT_BRANCH == "Development"'
+      changes:
+        - ACL/OCR/**/*
+        - .dockerignore
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/ocr.yml
+
+# ==============================================================================
+# 5. PUBLISH IMAGES (Development branch only)
+# ==============================================================================
+publish_ocr_service:
+  extends: .publish-image
+  variables:
+    IMAGE_NAME: ocr-service
+    DOCKERFILE_PATH: services/ocr/Dockerfile
+    BUILD_CONTEXT: services/ocr
+  dependencies:
+    - docker_ocr_service
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_COMMIT_BRANCH == "Development"'
+      changes:
+        - services/ocr/src/**/*
+        - services/ocr/Dockerfile
+        - services/ocr/.dockerignore
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/ocr.yml
+
+publish_ocr_worker:
+  extends: .publish-image
+  variables:
+    IMAGE_NAME: ocr-worker
+    DOCKERFILE_PATH: services/ocr/worker/Dockerfile
+    BUILD_CONTEXT: services/ocr
+  dependencies:
+    - docker_ocr_worker
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_COMMIT_BRANCH == "Development"'
+      changes:
+        - services/ocr/worker/**/*
+        - services/ocr/.dockerignore
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/ocr.yml
+
+publish_ocr_acl:
+  extends: .publish-image
+  variables:
+    IMAGE_NAME: ocr-acl
+    DOCKERFILE_PATH: ACL/OCR/Dockerfile
+    BUILD_CONTEXT: .
+  dependencies:
+    - docker_ocr_acl
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_COMMIT_BRANCH == "Development"'
+      changes:
+        - ACL/OCR/**/*
+        - .dockerignore
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/ocr.yml

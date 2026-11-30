@@ -1,0 +1,5 @@
+FROM kong:3.9.1
+
+COPY --chown=kong:kong kong/paperless-bootstrap.yml /etc/kong/paperless-bootstrap.yml
+COPY --chown=kong:kong plugins/codeforce-gateway/ /usr/local/share/lua/5.1/kong/plugins/codeforce-gateway/
+COPY --chown=kong:kong plugins/codeforce-claims/ /usr/local/share/lua/5.1/kong/plugins/codeforce-claims/

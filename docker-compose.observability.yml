@@ -1,0 +1,288 @@
+services:
+  prometheus:
+    image: prom/prometheus:v3.15.1
+    profiles: [observability]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-7d}
+      - --web.enable-lifecycle
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
+      - observability_prometheus_data:/prometheus
+    restart: unless-stopped
+    networks:
+      - default
+      - search-acl-private
+      - search-engine-private
+      - search-gateway-private
+      - search-broker-private
+      - observability-private
+    depends_on:
+      alertmanager:
+        condition: service_started
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.0
+    profiles: [observability]
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    volumes:
+      - ./observability/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./observability/alertmanager/templates:/etc/alertmanager/templates:ro
+      - observability_alertmanager_data:/alertmanager
+    secrets:
+      - alertmanager_smtp_password
+    restart: unless-stopped
+    networks:
+      - default
+      - observability-private
+
+  # Configure the local SMTP app password through ALERTMANAGER_SMTP_PASSWORD_FILE.
+  # The secret file is intentionally external to Git.
+
+  grafana:
+    image: grafana/grafana:12.4.16-ubuntu
+    profiles: [observability]
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?Set GRAFANA_ADMIN_USER in the root .env}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in the root .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3000}
+    ports:
+      - "127.0.0.1:${GRAFANA_HOST_PORT:-3000}:3000"
+    volumes:
+      - observability_grafana_data:/var/lib/grafana
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      prometheus:
+        condition: service_started
+      loki:
+        condition: service_started
+      tempo:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - observability-private
+
+  loki:
+    image: grafana/loki:3.7.0
+    profiles: [observability]
+    command: ["-config.expand-env=true", "-config.file=/etc/loki/loki.yml"]
+    environment:
+      LOKI_RETENTION_PERIOD: ${LOKI_RETENTION_PERIOD:-168h}
+    volumes:
+      - ./observability/loki/loki.yml:/etc/loki/loki.yml:ro
+      - ./logs/loki:/loki
+    restart: unless-stopped
+    networks:
+      - observability-private
+
+  tempo:
+    image: grafana/tempo:3.1.1
+    profiles: [observability]
+    command: ["-config.file=/etc/tempo/tempo.yml"]
+    volumes:
+      - ./observability/tempo/tempo.yml:/etc/tempo/tempo.yml:ro
+      - observability_tempo_data:/var/tempo
+    restart: unless-stopped
+    networks:
+      - observability-private
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.147.0
+    profiles: [observability]
+    command: ["--config=/etc/otelcol-contrib/config.yml"]
+    volumes:
+      - ./observability/otel/otel-collector.yml:/etc/otelcol-contrib/config.yml:ro
+    depends_on:
+      loki:
+        condition: service_started
+      tempo:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - default
+      - search-acl-private
+      - search-engine-private
+      - search-gateway-private
+      - observability-private
+
+  alloy:
+    image: grafana/alloy:v1.22.0
+    profiles: [observability]
+    command: ["run", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - observability_alloy_data:/var/lib/alloy/data
+    depends_on:
+      loki:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - default
+      - observability-private
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.55.1
+    profiles: [observability]
+    privileged: true
+    command: ["--docker_only=true", "--housekeeping_interval=15s"]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+    restart: unless-stopped
+    networks:
+      - observability-private
+
+  node-exporter:
+    image: prom/node-exporter:v1.10.2
+    profiles: [observability]
+    command:
+      - --path.rootfs=/host
+      - --web.listen-address=:9100
+    volumes:
+      - /:/host:ro,rslave
+    pid: host
+    restart: unless-stopped
+    networks:
+      - observability-private
+
+  # In this overlay the monolith runs the same Paperless image with the
+  # OpenTelemetry Python agent installed; its application source is unchanged.
+  webserver:
+    build:
+      context: ../paperless-ngx-legacy
+      dockerfile: Dockerfile.observability
+    image: codeforce-paperless-monolith-otel:local
+    environment:
+      PAPERLESS_SECRET_KEY: ${PAPERLESS_SECRET_KEY:?Set PAPERLESS_SECRET_KEY in the root .env}
+      OTEL_SERVICE_NAME: paperless-monolith
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment=demo,service.namespace=codeforce-paperless
+      OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED: "false"
+      OTEL_PYTHON_DISABLED_INSTRUMENTATIONS: "logging"
+      OTEL_PYTHON_LOG_CORRELATION: "true"
+      AZURE_SDK_TRACING_IMPLEMENTATION: opentelemetry
+    depends_on:
+      otel-collector:
+        condition: service_started
+
+  ocr-service:
+    environment:
+      OCR_LOG_FORMAT: json
+      OTEL_SERVICE_NAME: ocr-service
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment=demo,service.namespace=codeforce-paperless
+    depends_on:
+      otel-collector:
+        condition: service_started
+
+  ocr-acl:
+    environment:
+      OCR_LOG_FORMAT: json
+      OTEL_SERVICE_NAME: ocr-acl
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment=demo,service.namespace=codeforce-paperless
+    depends_on:
+      otel-collector:
+        condition: service_started
+
+  search-service:
+    environment:
+      NODE_OPTIONS: --import=@opentelemetry/auto-instrumentations-node/register
+      OTEL_SERVICE_NAME: search-service
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment=demo,service.namespace=codeforce-paperless
+    depends_on:
+      otel-collector:
+        condition: service_started
+
+  search-acl:
+    environment:
+      ASPNETCORE_LOGGING__CONSOLE__FORMATTERNAME: json
+      OTEL_SERVICE_NAME: search-acl
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment=demo,service.namespace=codeforce-paperless
+    depends_on:
+      otel-collector:
+        condition: service_started
+
+  gateway-configure:
+    environment:
+      OBSERVABILITY_ENABLED: "true"
+      PROMETHEUS_URL: http://prometheus:9090
+      OTEL_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
+    depends_on:
+      prometheus:
+        condition: service_started
+      otel-collector:
+        condition: service_started
+
+  ocr-control:
+    command: ["opentelemetry-instrument", "uvicorn", "worker.control:app", "--host", "0.0.0.0", "--port", "8001", "--no-access-log"]
+    environment:
+      OCR_LOG_FORMAT: json
+      OTEL_SERVICE_NAME: ocr-control
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment=demo,service.namespace=codeforce-paperless
+
+  ocr-worker:
+    command: ["opentelemetry-instrument", "celery", "-A", "worker.tasks:app", "worker", "--loglevel=${OCR_LOG_LEVEL:-INFO}", "--concurrency=1"]
+    environment:
+      OCR_LOG_FORMAT: json
+      OTEL_SERVICE_NAME: ocr-worker
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment=demo,service.namespace=codeforce-paperless
+
+networks:
+  default: {}
+  search-acl-private: {}
+  search-engine-private: {}
+  search-gateway-private: {}
+  search-broker-private: {}
+  observability-private:
+    internal: true
+
+volumes:
+  observability_prometheus_data: {}
+  observability_grafana_data: {}
+  observability_tempo_data: {}
+  observability_alloy_data: {}
+  observability_alertmanager_data: {}
+
+secrets:
+  alertmanager_smtp_password:
+    file: ${ALERTMANAGER_SMTP_PASSWORD_FILE:-./secrets/alertmanager-gmail-app-password}

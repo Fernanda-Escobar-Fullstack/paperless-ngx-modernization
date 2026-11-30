@@ -1,0 +1,84 @@
+protected_cloud_demo_e2e:
+  stage: deployment-validation
+  image: mcr.microsoft.com/playwright:v1.62.1-noble
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $RUN_CLOUD_DEMO_E2E == "true"'
+      when: manual
+      allow_failure: false
+  variables:
+    E2E_BASE_URL: http://localhost:5173
+    E2E_GATEWAY_URL: http://localhost:8085
+    E2E_KEYCLOAK_URL: http://localhost:8080
+    E2E_MANAGED_UI: "false"
+  before_script:
+    - test -n "${E2E_SSH_KNOWN_HOSTS:-}" || { echo "Set E2E_SSH_KNOWN_HOSTS as a protected file variable."; exit 1; }
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends openssh-client curl
+    - npm ci --prefix prototype/tests
+    - mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+    - cp "$E2E_SSH_KNOWN_HOSTS" "$HOME/.ssh/known_hosts" && chmod 600 "$HOME/.ssh/known_hosts"
+  script:
+    - |
+      set -eu
+      : "${E2E_SSH_HOST:?Set E2E_SSH_HOST as a protected CI variable}"
+      : "${E2E_SSH_USER:?Set E2E_SSH_USER as a protected CI variable}"
+      : "${E2E_SSH_PRIVATE_KEY:?Set E2E_SSH_PRIVATE_KEY as a protected file variable}"
+      : "${E2E_KEYCLOAK_USERNAME:?Set E2E_KEYCLOAK_USERNAME as a protected CI variable}"
+      : "${E2E_KEYCLOAK_PASSWORD:?Set E2E_KEYCLOAK_PASSWORD as a protected masked CI variable}"
+      chmod 600 "$E2E_SSH_PRIVATE_KEY"
+      ssh -N -i "$E2E_SSH_PRIVATE_KEY" \
+        -o BatchMode=yes -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=yes \
+        -o ServerAliveInterval=30 \
+        -L 5173:127.0.0.1:5173 -L 8080:127.0.0.1:8080 -L 8085:127.0.0.1:8085 \
+        "$E2E_SSH_USER@$E2E_SSH_HOST" &
+      tunnel_pid=$!
+      trap 'kill "$tunnel_pid" 2>/dev/null || true; wait "$tunnel_pid" 2>/dev/null || true' EXIT
+      ready=false
+      for attempt in $(seq 1 60); do
+        if curl --silent --fail http://localhost:5173/ >/dev/null \
+          && curl --silent --fail http://localhost:8080/realms/paperless/.well-known/openid-configuration >/dev/null \
+          && curl --silent --fail http://localhost:8085/healthz >/dev/null; then
+          ready=true
+          break
+        fi
+        sleep 2
+      done
+      if [ "$ready" != true ]; then
+        echo "Cloud demo did not become ready through the SSH tunnel."
+        exit 1
+      fi
+      npm run test:e2e --prefix prototype/tests
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - prototype/tests/results/summary.md
+      - prototype/tests/results/observability.jsonl
+      - prototype/tests/results/report/
+
+cloud_demo_health_monitor:
+  stage: monitoring
+  image: debian:bookworm-slim
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $RUN_CLOUD_DEMO_E2E == "true"'
+      when: manual
+      allow_failure: false
+  before_script:
+    - test -n "${E2E_SSH_KNOWN_HOSTS:-}" || { echo "Set E2E_SSH_KNOWN_HOSTS as a protected file variable."; exit 1; }
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends openssh-client
+    - mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+    - cp "$E2E_SSH_KNOWN_HOSTS" "$HOME/.ssh/known_hosts" && chmod 600 "$HOME/.ssh/known_hosts"
+    - chmod 600 "$E2E_SSH_PRIVATE_KEY"
+  script:
+    - |
+      set -eu
+      : "${E2E_SSH_HOST:?Set E2E_SSH_HOST as a protected CI variable}"
+      : "${E2E_SSH_USER:?Set E2E_SSH_USER as a protected CI variable}"
+      : "${E2E_SSH_PRIVATE_KEY:?Set E2E_SSH_PRIVATE_KEY as a protected file variable}"
+      : "${E2E_REMOTE_PROJECT_PATH:?Set E2E_REMOTE_PROJECT_PATH as a protected CI variable}"
+      case "$E2E_REMOTE_PROJECT_PATH" in
+        *[!A-Za-z0-9_./-]*) echo "E2E_REMOTE_PROJECT_PATH contains unsupported characters."; exit 1 ;;
+      esac
+      ssh -i "$E2E_SSH_PRIVATE_KEY" \
+        -o BatchMode=yes -o StrictHostKeyChecking=yes \
+        "$E2E_SSH_USER@$E2E_SSH_HOST" \
+        "cd '$E2E_REMOTE_PROJECT_PATH' && python3 scripts/cloud/check_demo_health.py --registry"

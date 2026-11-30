@@ -1,0 +1,7 @@
+# The service has its own Docker build context, so the root .dockerignore does not apply.
+.env
+.env.*
+**/bin/
+**/obj/
+tests/
+.git/

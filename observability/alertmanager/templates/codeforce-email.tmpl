@@ -1,0 +1,46 @@
+{{ define "codeforce.alert.email" }}
+<!doctype html>
+<html lang="en">
+  <body style="margin:0;padding:28px 12px;background:#f1f5f2;font-family:Arial,Helvetica,sans-serif;color:#17251d;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:680px;margin:0 auto;background:#ffffff;border:1px solid #dbe5dd;border-radius:14px;overflow:hidden;">
+      <tr>
+        <td style="padding:24px 30px;background:#123d2b;color:#ffffff;">
+          <div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#b7d8c2;">CodeForce · Paperless</div>
+          <div style="margin-top:8px;font-size:25px;font-weight:700;">{{ if eq .Status "firing" }}System alert{{ else }}System recovered{{ end }}</div>
+          <div style="margin-top:8px;font-size:14px;color:#e2eee5;">Service health and infrastructure notifications</div>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:25px 30px 10px;">
+          <div style="display:inline-block;padding:7px 12px;border-radius:999px;background:{{ if eq .Status "firing" }}#fff0d5;color:#8a4b08{{ else }}#e2f5e8;color:#17663a{{ end }};font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">{{ .Status }}</div>
+          <p style="margin:18px 0 5px;font-size:15px;line-height:1.6;">{{ if eq .Status "firing" }}The monitoring stack detected an issue that needs attention.{{ else }}The monitored condition has recovered.{{ end }}</p>
+        </td>
+      </tr>
+      {{ range .Alerts }}
+      <tr>
+        <td style="padding:12px 30px 18px;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e2e9e3;border-left:4px solid {{ if eq .Status "firing" }}#e59a2f{{ else }}#29945a{{ end }};border-radius:8px;">
+            <tr><td style="padding:17px 18px;">
+              <div style="font-size:17px;font-weight:700;color:#173d2b;">{{ .Annotations.summary }}</div>
+              <div style="margin-top:9px;font-size:14px;line-height:1.6;color:#47564c;">{{ .Annotations.description }}</div>
+              <div style="margin-top:14px;font-size:12px;color:#66756b;">
+                <strong>Service:</strong> {{ or .Labels.job .Labels.service "platform" }}
+                &nbsp;·&nbsp; <strong>Severity:</strong> {{ .Labels.severity }}
+                {{ if .Labels.instance }}&nbsp;·&nbsp; <strong>Target:</strong> {{ .Labels.instance }}{{ end }}
+              </div>
+              <div style="margin-top:7px;font-size:11px;color:#839087;">Started: {{ .StartsAt }}</div>
+            </td></tr>
+          </table>
+        </td>
+      </tr>
+      {{ end }}
+      <tr>
+        <td style="padding:14px 30px 25px;font-size:12px;line-height:1.6;color:#6b786f;">
+          Review the CodeForce system overview in Grafana and check the affected service logs before restarting containers.
+          <br />This message was generated automatically by Prometheus Alertmanager.
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
+{{ end }}

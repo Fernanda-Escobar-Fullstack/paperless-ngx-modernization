@@ -1,0 +1,115 @@
+validate_search_service_image:
+  extends: .container-build-validation
+  variables:
+    IMAGE_NAME: search-service
+    DOCKERFILE_PATH: services/search/Dockerfile
+    BUILD_CONTEXT: services/search
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: &search_image_inputs
+        - services/search/**/*
+    - if: '$CI_COMMIT_BRANCH'
+      changes: *search_image_inputs
+
+validate_search_acl_image:
+  extends: .container-build-validation
+  variables:
+    IMAGE_NAME: search-acl
+    DOCKERFILE_PATH: ACL/Search/Dockerfile
+    BUILD_CONTEXT: .
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: &search_acl_image_inputs
+        - .dockerignore
+        - ACL/Search/**/*
+    - if: '$CI_COMMIT_BRANCH'
+      changes: *search_acl_image_inputs
+
+validate_ocr_service_image:
+  extends: .container-build-validation
+  variables:
+    IMAGE_NAME: ocr-service
+    DOCKERFILE_PATH: services/ocr/Dockerfile
+    BUILD_CONTEXT: services/ocr
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: &ocr_image_inputs
+        - services/ocr/.dockerignore
+        - services/ocr/Dockerfile
+        - services/ocr/src/**/*
+    - if: '$CI_COMMIT_BRANCH'
+      changes: *ocr_image_inputs
+
+validate_ocr_worker_image:
+  extends: .container-build-validation
+  variables:
+    IMAGE_NAME: ocr-worker
+    DOCKERFILE_PATH: services/ocr/worker/Dockerfile
+    BUILD_CONTEXT: services/ocr
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: &ocr_worker_image_inputs
+        - services/ocr/.dockerignore
+        - services/ocr/worker/**/*
+    - if: '$CI_COMMIT_BRANCH'
+      changes: *ocr_worker_image_inputs
+
+validate_ocr_acl_image:
+  extends: .container-build-validation
+  variables:
+    IMAGE_NAME: ocr-acl
+    DOCKERFILE_PATH: ACL/OCR/Dockerfile
+    BUILD_CONTEXT: .
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: &ocr_acl_image_inputs
+        - .dockerignore
+        - ACL/OCR/**/*
+    - if: '$CI_COMMIT_BRANCH'
+      changes: *ocr_acl_image_inputs
+
+validate_user_provisioner_image:
+  extends: .container-build-validation
+  variables:
+    IMAGE_NAME: paperless-user-provisioner
+    DOCKERFILE_PATH: IAM/UserProvisioner/Dockerfile
+    BUILD_CONTEXT: IAM/UserProvisioner
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: &provisioner_image_inputs
+        - IAM/UserProvisioner/**/*
+    - if: '$CI_COMMIT_BRANCH'
+      changes: *provisioner_image_inputs
+
+validate_gateway_images:
+  extends: .container-build-validation
+  variables:
+    IMAGE_NAME: gateway-configure
+    DOCKERFILE_PATH: gateway/Dockerfile.configurator
+    BUILD_CONTEXT: gateway
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: &gateway_image_inputs
+        - gateway/**/*
+    - if: '$CI_COMMIT_BRANCH'
+      changes: *gateway_image_inputs
+
+validate_kong_image:
+  extends: .container-build-validation
+  variables:
+    IMAGE_NAME: kong
+    DOCKERFILE_PATH: gateway/Dockerfile.kong
+    BUILD_CONTEXT: gateway
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: *gateway_image_inputs
+    - if: '$CI_COMMIT_BRANCH'
+      changes: *gateway_image_inputs

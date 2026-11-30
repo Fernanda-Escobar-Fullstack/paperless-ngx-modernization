@@ -1,0 +1,18 @@
+_format_version: "3.0"
+
+services:
+  - name: gateway-health
+    url: http://127.0.0.1:65535
+    routes:
+      - name: healthz
+        paths:
+          - /healthz
+        methods:
+          - GET
+        strip_path: false
+    plugins:
+      - name: request-termination
+        config:
+          status_code: 200
+          content_type: application/json
+          body: '{"status":"ok","service":"api-gateway"}'

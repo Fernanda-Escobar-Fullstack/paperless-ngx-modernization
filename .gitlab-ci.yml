@@ -1,0 +1,41 @@
+include:
+  - local: .gitlab/ci/templates.yml
+  - local: .gitlab/ci/docker-image-template.yml
+  - local: .gitlab/ci/quality.yml
+  - local: .gitlab/ci/deployment-validation.yml
+  - local: .gitlab/ci/search.yml
+  - local: .gitlab/ci/ocr.yml
+  - local: .gitlab/ci/iam.yml
+  - local: .gitlab/ci/gateway.yml
+  - template: Jobs/Container-Scanning.gitlab-ci.yml
+
+stages:
+  - lint
+  - build
+  - test
+  - container-build
+  - security-scan
+  - publish-images
+  - deployment-validation
+  - monitoring
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+    - when: never
+
+variables:
+  DOCKER_HOST: tcp://docker:2376
+  DOCKER_TLS_CERTDIR: /certs
+  DOCKER_TLS_VERIFY: "1"
+  DOCKER_CERT_PATH: "$DOCKER_TLS_CERTDIR/client"
+
+# The included template defines its default scanner job. Component-specific
+# jobs below reuse its analyzer while scanning CI-built image archives.
+container_scanning:
+  rules:
+    - when: never

@@ -1,0 +1,172 @@
+_format_version: "3.0"
+_transform: true
+
+plugins:
+  - name: prometheus
+    config:
+      per_consumer: false
+      status_code_metrics: true
+      latency_metrics: true
+      bandwidth_metrics: true
+      upstream_health_metrics: true
+{{OTEL_PLUGIN_CONFIG}}
+  - name: correlation-id
+    config:
+      header_name: X-Correlation-ID
+      generator: uuid
+      echo_downstream: true
+  - name: codeforce-gateway
+    config:
+      header_name: X-Correlation-ID
+  - name: codeforce-claims
+    config:
+      expected_issuer: {{EXPECTED_ISSUER}}
+      audiences:
+        ocr: ocr-api
+        search: search-api
+        paperless: paperless-api
+        monitoring: monitoring-api
+        paperless-user-provisioner: paperless-api
+      required_roles:
+        search: search:read
+        monitoring: monitoring:read
+  - name: cors
+    config:
+      origins: [{{UI_ORIGIN}}]
+      methods: [GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS]
+      headers: [Accept, Authorization, Content-Type, X-CSRFToken, X-Requested-With, X-Correlation-ID, X-API-Version, Idempotency-Key]
+      exposed_headers: [Content-Type, X-Correlation-ID, Content-Disposition]
+      credentials: true
+      max_age: 3600
+      preflight_continue: false
+
+consumers:
+  - username: keycloak-paperless
+
+jwt_secrets:
+{{JWT_SECRETS}}
+
+services:
+  - name: paperless
+    url: {{PAPERLESS_URL}}
+    connect_timeout: 5000
+    write_timeout: 60000
+    read_timeout: 60000
+    routes:
+      - name: legacy-paperless-api
+        paths: [/api]
+        strip_path: false
+        methods: [GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS]
+    plugins:
+      - name: jwt
+        config:
+          key_claim_name: kid
+          claims_to_verify: [exp]
+          uri_param_names: [_disabled_jwt_query]
+          cookie_names: []
+          maximum_expiration: 300
+          header_names: [authorization]
+  - name: paperless-user-provisioner
+    url: http://paperless-user-provisioner:8080
+    connect_timeout: 5000
+    write_timeout: 20000
+    read_timeout: 20000
+    routes:
+      - name: paperless-user-onboarding
+        paths: [/api/onboarding]
+        strip_path: true
+        methods: [POST, OPTIONS]
+    plugins:
+      - name: jwt
+        config:
+          key_claim_name: kid
+          claims_to_verify: [exp]
+          uri_param_names: [_disabled_jwt_query]
+          cookie_names: []
+          maximum_expiration: 300
+          header_names: [authorization]
+
+  - name: ocr-acl
+    url: {{OCR_ACL_URL}}
+    connect_timeout: 5000
+    write_timeout: 360000
+    read_timeout: 360000
+    routes:
+      - name: legacy-remote-ocr
+        paths: [/azure, /documentintelligence]
+        strip_path: false
+        methods: [GET, POST]
+
+  - name: ocr
+    url: {{OCR_URL}}
+    connect_timeout: 5000
+    write_timeout: 360000
+    read_timeout: 360000
+    routes:
+      - name: ocr-public
+        paths: [/v1/ocr]
+        strip_path: false
+        methods: [GET, POST, OPTIONS]
+    plugins:
+      - name: jwt
+        config:
+          key_claim_name: kid
+          claims_to_verify: [exp]
+          uri_param_names: [_disabled_jwt_query]
+          cookie_names: []
+          maximum_expiration: 300
+          header_names: [authorization]
+
+  - name: search
+    url: {{SEARCH_URL}}
+    connect_timeout: 5000
+    write_timeout: {{SEARCH_READ_TIMEOUT}}
+    read_timeout: {{SEARCH_READ_TIMEOUT}}
+    routes:
+      - name: search-public
+        paths: [/v1/search/documents]
+        strip_path: false
+        methods: [GET, OPTIONS]
+    plugins:
+      - name: jwt
+        config:
+          key_claim_name: kid
+          claims_to_verify: [exp]
+          uri_param_names: [_disabled_jwt_query]
+          cookie_names: []
+          maximum_expiration: 300
+          header_names: [authorization]
+
+  - name: monitoring
+    url: {{PROMETHEUS_URL}}
+    connect_timeout: 2000
+    write_timeout: 5000
+    read_timeout: 10000
+    routes:
+      - name: monitoring-read-only
+        paths: [/api/observability]
+        strip_path: true
+        methods: [GET, OPTIONS]
+    plugins:
+      - name: jwt
+        config:
+          key_claim_name: kid
+          claims_to_verify: [exp]
+          uri_param_names: [_disabled_jwt_query]
+          cookie_names: []
+          maximum_expiration: 300
+          header_names: [authorization]
+
+  - name: gateway-health
+    url: http://127.0.0.1:65535
+    routes:
+      - name: healthz
+        paths: [/healthz]
+        methods: [GET]
+        strip_path: false
+    plugins:
+      - name: request-termination
+        config:
+          status_code: 200
+          content_type: application/json
+          body: '{"status":"ok","service":"api-gateway"}'

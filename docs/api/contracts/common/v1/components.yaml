@@ -1,0 +1,322 @@
+openapi: 3.1.0
+info:
+  title: Paperless Shared API Components
+  version: 1.0.0
+  summary: Shared schemas, parameters, headers, security schemes, and error responses.
+  description: 'Reusable components for Paperless-ngx OCR and Search service contracts.
+
+    This document is a component library; it is not a standalone runtime API.
+
+    '
+servers: []
+paths: {}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token JWT issued by the configured identity provider (Keycloak). The gateway
+        and each service validate the signature, trusted issuer, expiration, and audience. Operations
+        document required Keycloak client roles with the project-specific x-required-roles extension;
+        the extension documents policy but does not enforce it.
+  parameters:
+    CorrelationId:
+      name: X-Correlation-ID
+      in: header
+      required: true
+      description: Required by the service. The public gateway preserves a valid supplied value or generates
+        one when absent; services reject a missing or invalid X-Correlation-ID with 400.
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+        pattern: ^[A-Za-z0-9._:-]+$
+      example: corr-01J9M4K8P7Q2
+    TraceParent:
+      name: traceparent
+      in: header
+      required: false
+      description: W3C Trace Context trace parent.
+      schema:
+        type: string
+        maxLength: 512
+      example: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+    Page:
+      name: page
+      in: query
+      required: false
+      description: One-based page number.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      required: false
+      description: Maximum number of items per page.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+  headers:
+    X-Correlation-ID:
+      description: Correlation identifier associated with this request; returned on every non-health API
+        response.
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+      example: corr-01J9M4K8P7Q2
+      required: true
+    Retry-After:
+      description: Suggested delay in seconds before retrying a request or polling an asynchronous operation.
+      schema:
+        type: integer
+        minimum: 1
+      example: 3
+  schemas:
+    Problem:
+      type: object
+      description: Problem Details response based on RFC 9457.
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - instance
+      - code
+      - correlationId
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          example: about:blank
+        title:
+          type: string
+          minLength: 1
+          example: Bad Request
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+          example: 400
+        detail:
+          type: string
+          minLength: 1
+          example: The request contains an invalid parameter.
+        instance:
+          type: string
+          format: uri-reference
+          example: /v1/search/documents
+        code:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_]+$
+          example: INVALID_PARAMETER
+        correlationId:
+          type: string
+          minLength: 8
+          maxLength: 128
+          example: corr-01J9M4K8P7Q2
+        errors:
+          type: array
+          items:
+            type: object
+            required:
+            - field
+            - message
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+          description: Optional field-level validation errors.
+      additionalProperties: true
+    PageMeta:
+      type: object
+      required:
+      - page
+      - pageSize
+      - totalItems
+      - totalPages
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        pageSize:
+          type: integer
+          minimum: 1
+        totalItems:
+          type: integer
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+    HealthResponse:
+      type: object
+      required:
+      - status
+      - service
+      - timestamp
+      properties:
+        status:
+          type: string
+          enum:
+          - ok
+          - degraded
+          - unavailable
+        service:
+          type: string
+          minLength: 1
+        timestamp:
+          type: string
+          format: date-time
+        dependencies:
+          type: object
+          additionalProperties:
+            type: string
+            enum:
+            - ok
+            - degraded
+            - unavailable
+            - unknown
+    CommonErrorCode:
+      type: string
+      description: Common error codes. Services may additionally return documented service-specific codes.
+      enum:
+      - INVALID_CORRELATION_ID
+      - INVALID_PARAMETER
+      - INVALID_REQUEST
+      - UNAUTHENTICATED
+      - FORBIDDEN
+      - NOT_FOUND
+      - CONFLICT
+      - PAYLOAD_TOO_LARGE
+      - UNSUPPORTED_MEDIA_TYPE
+      - VALIDATION_ERROR
+      - RATE_LIMIT_EXCEEDED
+      - INTERNAL_ERROR
+      - SERVICE_UNAVAILABLE
+  responses:
+    BadRequest:
+      description: Request is malformed or a required header/parameter is missing.
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Bad Request
+            status: 400
+            detail: The X-Correlation-ID header is missing or invalid.
+            instance: /v1/example
+            code: INVALID_CORRELATION_ID
+            correlationId: corr-01J9M4K8P7Q2
+    Unauthorized:
+      description: Missing, invalid, or expired authentication token.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+    Forbidden:
+      description: Authenticated caller does not have the required permission.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+    NotFound:
+      description: Requested resource does not exist or is not visible to the caller.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+    Conflict:
+      description: Request conflicts with the current resource state.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+    Gone:
+      description: Resource existed but is no longer available.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+    PayloadTooLarge:
+      description: Request payload exceeds the configured byte limit.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+    UnsupportedMediaType:
+      description: Request media type is not supported.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+    UnprocessableEntity:
+      description: Request is syntactically valid but semantically invalid.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+    TooManyRequests:
+      description: Rate limit exceeded.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/Retry-After'
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InternalServerError:
+      description: Unexpected service error.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+    ServiceUnavailable:
+      description: Service or a required dependency is temporarily unavailable.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+      headers:
+        X-Correlation-ID:
+          $ref: '#/components/headers/X-Correlation-ID'
+        Retry-After:
+          $ref: '#/components/headers/Retry-After'

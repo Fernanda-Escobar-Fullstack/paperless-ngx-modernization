@@ -1,0 +1,35 @@
+# HTTPS reverse proxy is required in front of this stack.
+# Use with: docker compose -f docker-compose.yml -f docker-compose.override.yml \
+#   -f docker-compose.production.yml up -d
+# These are intentional strict requirements: never deploy with localhost URLs.
+services:
+  keycloak:
+    command: ["start", "--import-realm", "--http-enabled=true", "--proxy-headers=xforwarded"]
+    environment:
+      KC_HOSTNAME: ${CODEFORCES_PUBLIC_KEYCLOAK_URL:?Set an HTTPS public Keycloak URL}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "false"
+    # The host proxy connects locally, not by exposing the Keycloak port publicly.
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-8080}:8080"
+  keycloak-setup:
+    environment:
+      KEYCLOAK_UI_ORIGIN: ${CODEFORCES_PUBLIC_UI_ORIGIN:?Set HTTPS public UI origin}
+  gateway-configure:
+    environment:
+      KEYCLOAK_UI_ORIGIN: ${CODEFORCES_PUBLIC_UI_ORIGIN:?Set HTTPS public UI origin}
+      KEYCLOAK_ISSUER: ${CODEFORCES_PUBLIC_KEYCLOAK_URL:?Set HTTPS public Keycloak URL}/realms/paperless
+  ocr-service:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      KEYCLOAK_ALLOW_HTTP_METADATA: "false"
+      KEYCLOAK_ISSUER: ${CODEFORCES_PUBLIC_KEYCLOAK_URL:?Set HTTPS Keycloak URL}/realms/paperless
+      KEYCLOAK_METADATA_URL: ${CODEFORCES_PUBLIC_KEYCLOAK_URL:?Set HTTPS Keycloak URL}/realms/paperless/.well-known/openid-configuration
+    ports: !reset []
+  ocr-acl:
+    ports: !reset []
+  webserver:
+    environment:
+      PAPERLESS_CSRF_TRUSTED_ORIGINS: ${CODEFORCES_PUBLIC_UI_ORIGIN:?Set HTTPS public UI origin}
+  kong:
+    ports:
+      - "127.0.0.1:8085:8000"

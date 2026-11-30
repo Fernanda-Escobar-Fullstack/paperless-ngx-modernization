@@ -1,0 +1,71 @@
+# IAM / User Provisioner CI/CD Pipeline
+
+# ==============================================================================
+# 2. BUILD
+# ==============================================================================
+build_user_provisioner:
+  stage: build
+  extends: .dotnet-base
+  script:
+    - dotnet build IAM/UserProvisioner/UserProvisioner.Api.csproj -c Release
+  rules:
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH || $CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - IAM/UserProvisioner/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/templates.yml
+        - .gitlab/ci/iam.yml
+
+# ==============================================================================
+# 4. DOCKER BUILD (Validation)
+# ==============================================================================
+docker_user_provisioner:
+  extends: .docker-build-base
+  variables:
+    IMAGE_NAME: paperless-user-provisioner
+    DOCKERFILE_PATH: IAM/UserProvisioner/Dockerfile
+    BUILD_CONTEXT: IAM/UserProvisioner
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - IAM/UserProvisioner/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/iam.yml
+    - if: '$CI_COMMIT_BRANCH == "Development"'
+      changes:
+        - IAM/UserProvisioner/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/iam.yml
+
+scan_user_provisioner_image:
+  extends: .container-scan-base
+  variables:
+    CS_IMAGE: archive://image.tar.gz
+  dependencies:
+    - docker_user_provisioner
+  rules:
+    - !reference [docker_user_provisioner, rules]
+
+# ==============================================================================
+# 5. PUBLISH IMAGES (Development branch only)
+# ==============================================================================
+publish_user_provisioner:
+  extends: .publish-image
+  variables:
+    IMAGE_NAME: paperless-user-provisioner
+    DOCKERFILE_PATH: IAM/UserProvisioner/Dockerfile
+    BUILD_CONTEXT: IAM/UserProvisioner
+  dependencies:
+    - docker_user_provisioner
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_COMMIT_BRANCH == "Development"'
+      changes:
+        - IAM/UserProvisioner/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/iam.yml

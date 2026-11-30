@@ -1,0 +1,13 @@
+{
+  "name": "paperless-contract-e2e",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Playwright end-to-end tests for Paperless, OCR and Search integration",
+  "scripts": {
+    "test:e2e": "node ./support/run-e2e.mjs",
+    "test:e2e:list": "playwright test --config playwright.config.ts --list"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.62.1"
+  }
+}

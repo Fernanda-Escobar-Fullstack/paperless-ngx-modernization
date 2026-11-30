@@ -1,0 +1,36 @@
+# Reusable CI templates for language ecosystems.
+
+.node-base:
+  image: node:24-alpine
+  variables:
+    npm_config_cache: "$CI_PROJECT_DIR/services/search/.npm"
+    ONNXRUNTIME_NODE_INSTALL_CUDA: "skip"
+  cache:
+    key:
+      files:
+        - services/search/package-lock.json
+    paths:
+      - services/search/.npm/
+  before_script:
+    - cd services/search
+    - npm ci --prefer-offline
+
+.dotnet-base:
+  image: mcr.microsoft.com/dotnet/sdk:8.0
+  variables:
+    DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    DOTNET_NOLOGO: "true"
+    NUGET_PACKAGES: "$CI_PROJECT_DIR/.nuget/packages"
+  cache:
+    key: "dotnet-nuget-$CI_COMMIT_REF_SLUG"
+    paths:
+      - .nuget/packages/
+
+.python-base:
+  image: python:3.12-slim
+  variables:
+    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  cache:
+    key: python-cache
+    paths:
+      - .cache/pip/

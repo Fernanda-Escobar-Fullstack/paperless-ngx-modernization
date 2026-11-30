@@ -1,0 +1,95 @@
+name: codeforce-paperless-gateway
+
+services:
+  ocr-stub:
+    image: python:3.12-alpine
+    command: ["python", "/app/upstream.py"]
+    environment:
+      SERVICE_NAME: ocr
+      PORT: "8000"
+    volumes:
+      - ./tests/stubs/upstream.py:/app/upstream.py:ro
+
+  search-stub:
+    image: python:3.12-alpine
+    command: ["python", "/app/upstream.py"]
+    environment:
+      SERVICE_NAME: search
+      PORT: "8000"
+      SLOW_SECONDS: "3"
+    volumes:
+      - ./tests/stubs/upstream.py:/app/upstream.py:ro
+
+  kong:
+    image: kong:3.9.1
+    depends_on:
+      - ocr-stub
+      - search-stub
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /etc/kong/bootstrap.yml
+      KONG_PROXY_LISTEN: 0.0.0.0:8000
+      KONG_ADMIN_LISTEN: 0.0.0.0:8001
+      KONG_STATUS_LISTEN: 0.0.0.0:8100
+      KONG_PLUGINS: bundled,codeforce-gateway,codeforce-claims
+      # Must exceed the 55 MiB OCR upload limit (maxBodyBytes 57671680); nginx "m" is megabytes.
+      KONG_NGINX_HTTP_CLIENT_MAX_BODY_SIZE: 60m
+      KONG_LOG_LEVEL: info
+    ports:
+      # Standalone gateway test lab: proxy is local only.
+      # Kong Admin API remains accessible ONLY on the Docker network.
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./kong/bootstrap.yml:/etc/kong/bootstrap.yml:ro
+      - ./plugins/codeforce-gateway:/usr/local/share/lua/5.1/kong/plugins/codeforce-gateway:ro
+      - ./plugins/codeforce-claims:/usr/local/share/lua/5.1/kong/plugins/codeforce-claims:ro
+    healthcheck:
+      test: ["CMD", "kong", "health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  gateway-test:
+    profiles: ["test"]
+    build:
+      context: .
+      dockerfile: tests/Dockerfile
+    depends_on:
+      kong:
+        condition: service_healthy
+    environment:
+      KONG_PROXY_URL: http://kong:8000
+      KONG_ADMIN_URL: http://kong:8001
+      EXPECTED_ISSUER: http://localhost:8080/realms/paperless
+      OCR_URL: http://ocr-stub:8000
+      SEARCH_URL: http://search-stub:8000
+      SEARCH_READ_TIMEOUT: "1000"
+      KONG_TEMPLATE: /workspace/kong/kong.yml.template
+
+  keycloak-smoke:
+    profiles: ["keycloak"]
+    build:
+      context: .
+      dockerfile: tests/Dockerfile
+    working_dir: /workspace
+    entrypoint: ["python", "/workspace/scripts/smoke_keycloak.py"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      kong:
+        condition: service_healthy
+    env_file:
+      - ../IAM/.env
+    environment:
+      PYTHONPATH: /workspace/scripts
+      KONG_PROXY_URL: http://kong:8000
+      KONG_ADMIN_URL: http://kong:8001
+      KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER:-http://localhost:8080/realms/paperless}
+      KEYCLOAK_ISSUER_BASE: http://host.docker.internal:${KEYCLOAK_PORT:-8080}
+      KEYCLOAK_JWKS_URL: http://host.docker.internal:${KEYCLOAK_PORT:-8080}/realms/paperless/protocol/openid-connect/certs
+      KEYCLOAK_TOKEN_URL: http://host.docker.internal:${KEYCLOAK_PORT:-8080}/realms/paperless/protocol/openid-connect/token
+      KEYCLOAK_DISCOVERY_URL: http://host.docker.internal:${KEYCLOAK_PORT:-8080}/realms/paperless/.well-known/openid-configuration
+      OCR_URL: http://ocr-stub:8000
+      SEARCH_URL: http://search-stub:8000
+      SEARCH_READ_TIMEOUT: "10000"

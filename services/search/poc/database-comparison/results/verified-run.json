@@ -1,0 +1,812 @@
+{
+  "executedAtUtc": "2026-11-06T18:58:38.816230+00:00",
+  "datasetSha256": "b7d3d8b8c6deb259848a34fb73ee6b76683baf1c511ab5da3e8c95952f660c53",
+  "documentCounts": {
+    "postgres": 75,
+    "elasticsearch": 75
+  },
+  "versions": {
+    "elasticsearch": "9.5.6",
+    "postgres": "17.11 (Debian 17.11-1.pgdg12+2)",
+    "pgvector": "0.8.7"
+  },
+  "composeVersion": "2.34.0",
+  "images": {
+    "elasticsearch": "sha256:12a986c09134065d2403ff9dd2ee4c7bdcee9a7b94d77b655193db54a3b0e15e",
+    "postgres": "sha256:366e1863bdeefd735562caf0ebb4c8b05b4cb37bd8eec60d516c9083209746a2"
+  },
+  "scope": "Single-node lexical search and filters; no semantic, CAP or performance benchmark.",
+  "cases": [
+    {
+      "name": "Full-text invoice",
+      "input": {
+        "name": "Full-text invoice",
+        "q": "invoice",
+        "expectedIds": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ]
+      },
+      "postgresSql": "SELECT coalesce(json_agg(document_id ORDER BY document_id), '[]'::json) FROM poc_documents WHERE search_text @@ plainto_tsquery('english', 'invoice');",
+      "elasticsearchRequest": {
+        "size": 100,
+        "track_total_hits": true,
+        "_source": [
+          "documentId"
+        ],
+        "sort": [
+          {
+            "documentId": "asc"
+          }
+        ],
+        "query": {
+          "bool": {
+            "must": [
+              {
+                "multi_match": {
+                  "query": "invoice",
+                  "fields": [
+                    "title",
+                    "content"
+                  ],
+                  "operator": "and"
+                }
+              }
+            ],
+            "filter": []
+          }
+        }
+      },
+      "postgresIds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "elasticsearchIds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "elasticsearchTotal": 15,
+      "passed": true
+    },
+    {
+      "name": "Stemming invoices",
+      "input": {
+        "name": "Stemming invoices",
+        "q": "invoices",
+        "expectedIds": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ]
+      },
+      "postgresSql": "SELECT coalesce(json_agg(document_id ORDER BY document_id), '[]'::json) FROM poc_documents WHERE search_text @@ plainto_tsquery('english', 'invoices');",
+      "elasticsearchRequest": {
+        "size": 100,
+        "track_total_hits": true,
+        "_source": [
+          "documentId"
+        ],
+        "sort": [
+          {
+            "documentId": "asc"
+          }
+        ],
+        "query": {
+          "bool": {
+            "must": [
+              {
+                "multi_match": {
+                  "query": "invoices",
+                  "fields": [
+                    "title",
+                    "content"
+                  ],
+                  "operator": "and"
+                }
+              }
+            ],
+            "filter": []
+          }
+        }
+      },
+      "postgresIds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "elasticsearchIds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "elasticsearchTotal": 15,
+      "passed": true
+    },
+    {
+      "name": "Invoice and matching type",
+      "input": {
+        "name": "Invoice and matching type",
+        "q": "invoice",
+        "documentTypeId": 1,
+        "expectedIds": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ]
+      },
+      "postgresSql": "SELECT coalesce(json_agg(document_id ORDER BY document_id), '[]'::json) FROM poc_documents WHERE search_text @@ plainto_tsquery('english', 'invoice') AND document_type_id = 1;",
+      "elasticsearchRequest": {
+        "size": 100,
+        "track_total_hits": true,
+        "_source": [
+          "documentId"
+        ],
+        "sort": [
+          {
+            "documentId": "asc"
+          }
+        ],
+        "query": {
+          "bool": {
+            "must": [
+              {
+                "multi_match": {
+                  "query": "invoice",
+                  "fields": [
+                    "title",
+                    "content"
+                  ],
+                  "operator": "and"
+                }
+              }
+            ],
+            "filter": [
+              {
+                "term": {
+                  "documentTypeId": 1
+                }
+              }
+            ]
+          }
+        }
+      },
+      "postgresIds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "elasticsearchIds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "elasticsearchTotal": 15,
+      "passed": true
+    },
+    {
+      "name": "Invoice and incompatible type",
+      "input": {
+        "name": "Invoice and incompatible type",
+        "q": "invoice",
+        "documentTypeId": 2,
+        "expectedIds": []
+      },
+      "postgresSql": "SELECT coalesce(json_agg(document_id ORDER BY document_id), '[]'::json) FROM poc_documents WHERE search_text @@ plainto_tsquery('english', 'invoice') AND document_type_id = 2;",
+      "elasticsearchRequest": {
+        "size": 100,
+        "track_total_hits": true,
+        "_source": [
+          "documentId"
+        ],
+        "sort": [
+          {
+            "documentId": "asc"
+          }
+        ],
+        "query": {
+          "bool": {
+            "must": [
+              {
+                "multi_match": {
+                  "query": "invoice",
+                  "fields": [
+                    "title",
+                    "content"
+                  ],
+                  "operator": "and"
+                }
+              }
+            ],
+            "filter": [
+              {
+                "term": {
+                  "documentTypeId": 2
+                }
+              }
+            ]
+          }
+        }
+      },
+      "postgresIds": [],
+      "elasticsearchIds": [],
+      "elasticsearchTotal": 0,
+      "passed": true
+    },
+    {
+      "name": "Payment and finance tag",
+      "input": {
+        "name": "Payment and finance tag",
+        "q": "payment",
+        "tagId": 1,
+        "expectedIds": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60
+        ]
+      },
+      "postgresSql": "SELECT coalesce(json_agg(document_id ORDER BY document_id), '[]'::json) FROM poc_documents WHERE search_text @@ plainto_tsquery('english', 'payment') AND tag_ids @> ARRAY[1];",
+      "elasticsearchRequest": {
+        "size": 100,
+        "track_total_hits": true,
+        "_source": [
+          "documentId"
+        ],
+        "sort": [
+          {
+            "documentId": "asc"
+          }
+        ],
+        "query": {
+          "bool": {
+            "must": [
+              {
+                "multi_match": {
+                  "query": "payment",
+                  "fields": [
+                    "title",
+                    "content"
+                  ],
+                  "operator": "and"
+                }
+              }
+            ],
+            "filter": [
+              {
+                "term": {
+                  "tagIds": 1
+                }
+              }
+            ]
+          }
+        }
+      },
+      "postgresIds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60
+      ],
+      "elasticsearchIds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60
+      ],
+      "elasticsearchTotal": 30,
+      "passed": true
+    },
+    {
+      "name": "Invoice and inclusive date range",
+      "input": {
+        "name": "Invoice and inclusive date range",
+        "q": "invoice",
+        "createdAfter": "2026-01-10",
+        "createdBefore": "2026-01-12",
+        "expectedIds": [
+          10,
+          11,
+          12
+        ]
+      },
+      "postgresSql": "SELECT coalesce(json_agg(document_id ORDER BY document_id), '[]'::json) FROM poc_documents WHERE search_text @@ plainto_tsquery('english', 'invoice') AND created >= '2026-01-10'::date AND created <= '2026-01-12'::date;",
+      "elasticsearchRequest": {
+        "size": 100,
+        "track_total_hits": true,
+        "_source": [
+          "documentId"
+        ],
+        "sort": [
+          {
+            "documentId": "asc"
+          }
+        ],
+        "query": {
+          "bool": {
+            "must": [
+              {
+                "multi_match": {
+                  "query": "invoice",
+                  "fields": [
+                    "title",
+                    "content"
+                  ],
+                  "operator": "and"
+                }
+              }
+            ],
+            "filter": [
+              {
+                "range": {
+                  "created": {
+                    "gte": "2026-01-10",
+                    "lte": "2026-01-12"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "postgresIds": [
+        10,
+        11,
+        12
+      ],
+      "elasticsearchIds": [
+        10,
+        11,
+        12
+      ],
+      "elasticsearchTotal": 3,
+      "passed": true
+    },
+    {
+      "name": "Combined text type tag and date",
+      "input": {
+        "name": "Combined text type tag and date",
+        "q": "invoice",
+        "documentTypeId": 1,
+        "tagId": 1,
+        "createdAfter": "2026-01-10",
+        "createdBefore": "2026-01-12",
+        "expectedIds": [
+          10,
+          11,
+          12
+        ]
+      },
+      "postgresSql": "SELECT coalesce(json_agg(document_id ORDER BY document_id), '[]'::json) FROM poc_documents WHERE search_text @@ plainto_tsquery('english', 'invoice') AND document_type_id = 1 AND tag_ids @> ARRAY[1] AND created >= '2026-01-10'::date AND created <= '2026-01-12'::date;",
+      "elasticsearchRequest": {
+        "size": 100,
+        "track_total_hits": true,
+        "_source": [
+          "documentId"
+        ],
+        "sort": [
+          {
+            "documentId": "asc"
+          }
+        ],
+        "query": {
+          "bool": {
+            "must": [
+              {
+                "multi_match": {
+                  "query": "invoice",
+                  "fields": [
+                    "title",
+                    "content"
+                  ],
+                  "operator": "and"
+                }
+              }
+            ],
+            "filter": [
+              {
+                "term": {
+                  "documentTypeId": 1
+                }
+              },
+              {
+                "term": {
+                  "tagIds": 1
+                }
+              },
+              {
+                "range": {
+                  "created": {
+                    "gte": "2026-01-10",
+                    "lte": "2026-01-12"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "postgresIds": [
+        10,
+        11,
+        12
+      ],
+      "elasticsearchIds": [
+        10,
+        11,
+        12
+      ],
+      "elasticsearchTotal": 3,
+      "passed": true
+    },
+    {
+      "name": "Unknown word",
+      "input": {
+        "name": "Unknown word",
+        "q": "zzzxqv",
+        "expectedIds": []
+      },
+      "postgresSql": "SELECT coalesce(json_agg(document_id ORDER BY document_id), '[]'::json) FROM poc_documents WHERE search_text @@ plainto_tsquery('english', 'zzzxqv');",
+      "elasticsearchRequest": {
+        "size": 100,
+        "track_total_hits": true,
+        "_source": [
+          "documentId"
+        ],
+        "sort": [
+          {
+            "documentId": "asc"
+          }
+        ],
+        "query": {
+          "bool": {
+            "must": [
+              {
+                "multi_match": {
+                  "query": "zzzxqv",
+                  "fields": [
+                    "title",
+                    "content"
+                  ],
+                  "operator": "and"
+                }
+              }
+            ],
+            "filter": []
+          }
+        }
+      },
+      "postgresIds": [],
+      "elasticsearchIds": [],
+      "elasticsearchTotal": 0,
+      "passed": true
+    },
+    {
+      "name": "Filter only report type",
+      "input": {
+        "name": "Filter only report type",
+        "documentTypeId": 3,
+        "expectedIds": [
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45
+        ]
+      },
+      "postgresSql": "SELECT coalesce(json_agg(document_id ORDER BY document_id), '[]'::json) FROM poc_documents WHERE document_type_id = 3;",
+      "elasticsearchRequest": {
+        "size": 100,
+        "track_total_hits": true,
+        "_source": [
+          "documentId"
+        ],
+        "sort": [
+          {
+            "documentId": "asc"
+          }
+        ],
+        "query": {
+          "bool": {
+            "must": [
+              {
+                "match_all": {}
+              }
+            ],
+            "filter": [
+              {
+                "term": {
+                  "documentTypeId": 3
+                }
+              }
+            ]
+          }
+        }
+      },
+      "postgresIds": [
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45
+      ],
+      "elasticsearchIds": [
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45
+      ],
+      "elasticsearchTotal": 15,
+      "passed": true
+    },
+    {
+      "name": "Payment and unrelated tag",
+      "input": {
+        "name": "Payment and unrelated tag",
+        "q": "payment",
+        "tagId": 2,
+        "expectedIds": []
+      },
+      "postgresSql": "SELECT coalesce(json_agg(document_id ORDER BY document_id), '[]'::json) FROM poc_documents WHERE search_text @@ plainto_tsquery('english', 'payment') AND tag_ids @> ARRAY[2];",
+      "elasticsearchRequest": {
+        "size": 100,
+        "track_total_hits": true,
+        "_source": [
+          "documentId"
+        ],
+        "sort": [
+          {
+            "documentId": "asc"
+          }
+        ],
+        "query": {
+          "bool": {
+            "must": [
+              {
+                "multi_match": {
+                  "query": "payment",
+                  "fields": [
+                    "title",
+                    "content"
+                  ],
+                  "operator": "and"
+                }
+              }
+            ],
+            "filter": [
+              {
+                "term": {
+                  "tagIds": 2
+                }
+              }
+            ]
+          }
+        }
+      },
+      "postgresIds": [],
+      "elasticsearchIds": [],
+      "elasticsearchTotal": 0,
+      "passed": true
+    }
+  ],
+  "passed": true
+}

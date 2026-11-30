@@ -1,0 +1,8 @@
+FROM python:3.13-slim
+
+WORKDIR /app
+
+COPY requirements-test.txt ./requirements-test.txt
+RUN pip install --no-cache-dir --disable-pip-version-check -r requirements-test.txt
+
+ENTRYPOINT ["python", "/scripts/verify-token.py"]

@@ -1,0 +1,98 @@
+name: keycloak-paperless
+services:
+  keycloak-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${KEYCLOAK_DB_NAME}
+      POSTGRES_USER: ${KEYCLOAK_DB_USERNAME}
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+    volumes:
+      - keycloak_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U ${KEYCLOAK_DB_USERNAME} -d ${KEYCLOAK_DB_NAME}
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.7.5
+    command:
+      - start-dev
+      - --import-realm
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-8080}:8080"
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/${KEYCLOAK_DB_NAME}
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USERNAME}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KC_HOSTNAME: ${KEYCLOAK_ISSUER_BASE:-http://localhost:${KEYCLOAK_PORT:-8080}}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    volumes:
+      - ./keycloak/paperless-realm.json:/opt/keycloak/data/import/paperless-realm.json:ro
+    networks:
+      - default
+      - paperless-provisioning
+
+  keycloak-setup:
+    image: quay.io/keycloak/keycloak:26.7.5
+    profiles: ["setup"]
+    depends_on:
+      keycloak:
+        condition: service_started
+    entrypoint: ["/bin/bash", "/scripts/configure-users.sh"]
+    environment:
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KEYCLOAK_REALM: paperless
+      KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KEYCLOAK_PERMANENT_ADMIN_USERNAME: ${KEYCLOAK_PERMANENT_ADMIN_USERNAME}
+      # Optional; current private IAM/.env remains compatible.
+      KEYCLOAK_PERMANENT_ADMIN_PASSWORD: ${KEYCLOAK_PERMANENT_ADMIN_PASSWORD:-}
+      KEYCLOAK_OCR_SERVICE_CLIENT_SECRET: ${KEYCLOAK_OCR_SERVICE_CLIENT_SECRET}
+      KEYCLOAK_SEARCH_SERVICE_CLIENT_SECRET: ${KEYCLOAK_SEARCH_SERVICE_CLIENT_SECRET}
+      KEYCLOAK_ACL_CLIENT_SECRET: ${KEYCLOAK_ACL_CLIENT_SECRET}
+      KEYCLOAK_USER_PROVISIONER_CLIENT_SECRET: ${KEYCLOAK_USER_PROVISIONER_CLIENT_SECRET}
+      KEYCLOAK_UI_ORIGIN: ${KEYCLOAK_UI_ORIGIN:-http://localhost:5173}
+    volumes:
+      - ./keycloak/configure-users.sh:/scripts/configure-users.sh:ro
+
+  keycloak-test:
+    build:
+      context: ./keycloak
+      dockerfile: Dockerfile.test
+    image: codeforce-paperless-iam-test:local
+    profiles: ["test"]
+    depends_on:
+      keycloak:
+        condition: service_started
+    entrypoint: ["python", "/scripts/verify-token.py"]
+    environment:
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KEYCLOAK_REALM: paperless
+      KEYCLOAK_EXPECTED_ISSUER: ${KEYCLOAK_ISSUER:-http://localhost:${KEYCLOAK_PORT:-8080}/realms/paperless}
+      KEYCLOAK_OCR_SERVICE_CLIENT_ID: codeforce-paperless-ocr-worker
+      KEYCLOAK_OCR_SERVICE_CLIENT_SECRET: ${KEYCLOAK_OCR_SERVICE_CLIENT_SECRET}
+      KEYCLOAK_SEARCH_SERVICE_CLIENT_ID: codeforce-paperless-search-indexer
+      KEYCLOAK_SEARCH_SERVICE_CLIENT_SECRET: ${KEYCLOAK_SEARCH_SERVICE_CLIENT_SECRET}
+      KEYCLOAK_ACL_CLIENT_ID: codeforce-paperless-ocr-acl
+      KEYCLOAK_ACL_CLIENT_SECRET: ${KEYCLOAK_ACL_CLIENT_SECRET}
+    volumes:
+      - ./keycloak/verify-token.py:/scripts/verify-token.py:ro
+
+volumes:
+  keycloak_postgres_data:
+
+networks:
+  paperless-provisioning:
+    internal: true

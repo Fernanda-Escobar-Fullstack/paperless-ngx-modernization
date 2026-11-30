@@ -1,0 +1,56 @@
+services:
+  e2e-ui:
+    profiles: ["e2e"]
+    image: codeforce-paperless-ui:e2e
+    build:
+      context: ./paperless-ui
+      dockerfile: Dockerfile
+    restart: "no"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+    networks:
+      - default
+
+  e2e-runner:
+    profiles: ["e2e"]
+    build:
+      context: .
+      dockerfile: prototype/tests/Dockerfile
+    environment:
+      E2E_BASE_URL: http://localhost:5173
+      E2E_GATEWAY_URL: http://localhost:8085
+      E2E_KEYCLOAK_URL: http://localhost:8080
+      E2E_MANAGED_UI: "false"
+      E2E_KEYCLOAK_USERNAME: ${E2E_KEYCLOAK_USERNAME:-}
+      E2E_KEYCLOAK_PASSWORD: ${E2E_KEYCLOAK_PASSWORD:-}
+      E2E_RESULTS_DIR: /workspace/prototype/tests/results
+    volumes:
+      - ./prototype/tests/results:/workspace/prototype/tests/results
+    depends_on:
+      e2e-ui:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+      kong:
+        condition: service_healthy
+      webserver:
+        condition: service_started
+      ocr-acl:
+        condition: service_started
+      ocr-service:
+        condition: service_started
+      ocr-control:
+        condition: service_started
+      ocr-worker:
+        condition: service_started
+      search-acl:
+        condition: service_started
+      search-service:
+        condition: service_healthy
+    restart: "no"
+    networks:
+      - default

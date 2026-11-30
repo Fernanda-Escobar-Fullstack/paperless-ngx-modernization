@@ -1,0 +1,18 @@
+services:
+  keycloak:
+    networks:
+      - default
+      - paperless-provisioning
+
+  webserver:
+    ports: !reset []
+    environment:
+      PAPERLESS_SECRET_KEY: ${PAPERLESS_SECRET_KEY:?Set PAPERLESS_SECRET_KEY in the root .env}
+      PAPERLESS_ENABLE_HTTP_REMOTE_USER_API: "YES"
+      # Keep Paperless source untouched; delegate its legacy Azure OCR protocol
+      # through Kong to the OCR ACL and the OCR microservice.
+      PAPERLESS_REMOTE_OCR_ENGINE: azureai
+      PAPERLESS_REMOTE_OCR_API_KEY: ${OCR_ACL_MONOLITH_API_KEY:?Set OCR_ACL_MONOLITH_API_KEY in the root .env}
+      PAPERLESS_REMOTE_OCR_ENDPOINT: http://kong:8000/azure
+      PAPERLESS_REMOTE_OCR_MODE: always
+      PAPERLESS_REMOTE_OCR_ALLOW_INTERNAL_ENDPOINTS: "YES"

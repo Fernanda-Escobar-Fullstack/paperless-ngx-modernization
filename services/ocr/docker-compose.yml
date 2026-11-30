@@ -1,0 +1,123 @@
+name: paperless-ocr
+services:
+  ocr-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${OCR_ASPNETCORE_ENVIRONMENT:-Development}
+      ASPNETCORE_URLS: http://0.0.0.0:8000
+      OCR_OPENAPI_DOCUMENT_PATH: /app/docs/openapi.yaml
+      OCR_SERVICE_NAME: ${OCR_SERVICE_NAME:-ocr-service}
+      OCR_LOG_FORMAT: ${OCR_LOG_FORMAT:-human}
+      OCR_LOG_LEVEL: ${OCR_LOG_LEVEL:-INFO}
+      OCR_WORKER_API_URL: http://ocr-control:8001/
+      OCR_INTERNAL_KEY: ${OCR_INTERNAL_KEY:?Set OCR_INTERNAL_KEY in services/ocr/.env}
+      KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER:-}
+      KEYCLOAK_AUDIENCE: ${KEYCLOAK_AUDIENCE:-ocr-api}
+      KEYCLOAK_METADATA_URL: ${KEYCLOAK_METADATA_URL:-}
+      KEYCLOAK_ALLOW_HTTP_METADATA: ${KEYCLOAK_ALLOW_HTTP_METADATA:-false}
+    ports:
+      # 8003 (not 8000): Kong owns host port 8000 in the unified stack.
+      - "127.0.0.1:${OCR_HOST_PORT:-8003}:8000"
+    volumes:
+      - ../../docs/api/contracts/ocr/v1/openapi.yaml:/app/docs/openapi.yaml:ro
+    depends_on:
+      ocr-control:
+        condition: service_started
+  ocr-control:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    image: paperless-ocr-worker:local
+    # Detailed OCR events are logged by the app; hide repetitive HTTP access lines.
+    command: ["uvicorn", "worker.control:app", "--host", "0.0.0.0", "--port", "8001", "--no-access-log"]
+    environment:
+      OCR_INTERNAL_KEY: ${OCR_INTERNAL_KEY:?Set OCR_INTERNAL_KEY in services/ocr/.env}
+      OCR_LOG_SERVICE: ocr-control
+      OCR_LOG_FORMAT: ${OCR_LOG_FORMAT:-human}
+      OCR_LOG_LEVEL: ${OCR_LOG_LEVEL:-INFO}
+      OCR_DATA_DIRECTORY: /data/jobs
+      OCR_REDIS_URL: redis://redis:6379/0
+      OCR_BROKER_URL: redis://redis:6379/1
+      PROMETHEUS_MULTIPROC_DIR: /tmp/ocr-prometheus
+      OTEL_SERVICE_NAME: ocr-control
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+      OTEL_TRACES_EXPORTER: ${OTEL_TRACES_EXPORTER:-none}
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_PYTHON_DISABLED_INSTRUMENTATIONS: logging
+    volumes:
+      - ocr_files:/data/jobs
+      - ocr_metrics:/tmp/ocr-prometheus
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  ocr-worker:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    image: paperless-ocr-worker:local
+    command: ["celery", "-A", "worker.tasks:app", "worker", "--loglevel=${OCR_LOG_LEVEL:-INFO}", "--concurrency=1"]
+    # Allow the current OCR task (default hard limit: 300s) to finish on SIGTERM.
+    stop_grace_period: ${OCR_WORKER_STOP_GRACE_PERIOD:-6m}
+    environment:
+      OCR_DATA_DIRECTORY: /data/jobs
+      OCR_REDIS_URL: redis://redis:6379/0
+      OCR_BROKER_URL: redis://redis:6379/1
+      PROMETHEUS_MULTIPROC_DIR: /tmp/ocr-prometheus
+      OTEL_SERVICE_NAME: ocr-worker
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+      OTEL_TRACES_EXPORTER: ${OTEL_TRACES_EXPORTER:-none}
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_PYTHON_DISABLED_INSTRUMENTATIONS: logging
+      OCR_PROCESS_TIMEOUT_SECONDS: ${OCR_PROCESS_TIMEOUT_SECONDS:-300}
+      OCR_TASK_MAX_RETRIES: ${OCR_TASK_MAX_RETRIES:-2}
+      OCR_LOG_SERVICE: ocr-worker
+      OCR_LOG_FORMAT: ${OCR_LOG_FORMAT:-human}
+      OCR_LOG_LEVEL: ${OCR_LOG_LEVEL:-INFO}
+      OCR_TASK_RETRY_BASE_SECONDS: ${OCR_TASK_RETRY_BASE_SECONDS:-5}
+      OCR_TASK_RETRY_MAX_SECONDS: ${OCR_TASK_RETRY_MAX_SECONDS:-60}
+      OCR_ALLOWED_S3_BUCKETS: ${OCR_ALLOWED_S3_BUCKETS:-}
+      OCR_S3_ENDPOINT_URL: ${OCR_S3_ENDPOINT_URL:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+    volumes:
+      - ocr_files:/data/jobs
+      - ocr_metrics:/tmp/ocr-prometheus
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - ocr_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - default
+      - search-broker-private
+
+volumes:
+  ocr_files:
+  ocr_redis:
+  ocr_metrics:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=64m
+
+networks:
+  search-broker-private:
+    internal: true

@@ -1,0 +1,137 @@
+# Gateway / Kong CI/CD Pipeline
+
+# ==============================================================================
+# 1. LINT
+# ==============================================================================
+lint_gateway:
+  stage: lint
+  extends: .python-base
+  script:
+    - pip install --no-cache-dir flake8
+    - flake8 gateway/scripts/ gateway/tests/ --count --select=E9,F63,F7,F82 --show-source --statistics
+  rules:
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH || $CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - gateway/scripts/**/*
+        - gateway/tests/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/templates.yml
+        - .gitlab/ci/gateway.yml
+
+# ==============================================================================
+# 4. DOCKER BUILD (Validation)
+# ==============================================================================
+docker_gateway_configurator:
+  extends: .docker-build-base
+  variables:
+    IMAGE_NAME: gateway-configure
+    DOCKERFILE_PATH: gateway/Dockerfile.configurator
+    BUILD_CONTEXT: gateway
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - gateway/Dockerfile.configurator
+        - gateway/configurator-requirements.txt
+        - gateway/scripts/**/*
+        - gateway/kong/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/gateway.yml
+    - if: '$CI_COMMIT_BRANCH == "Development"'
+      changes:
+        - gateway/Dockerfile.configurator
+        - gateway/configurator-requirements.txt
+        - gateway/scripts/**/*
+        - gateway/tests/**/*
+        - gateway/kong/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/gateway.yml
+
+scan_gateway_configurator_image:
+  extends: .container-scan-base
+  variables:
+    CS_IMAGE: archive://image.tar.gz
+  dependencies:
+    - docker_gateway_configurator
+  rules:
+    - !reference [docker_gateway_configurator, rules]
+
+docker_kong:
+  extends: .docker-build-base
+  variables:
+    IMAGE_NAME: kong
+    DOCKERFILE_PATH: gateway/Dockerfile.kong
+    BUILD_CONTEXT: gateway
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - gateway/Dockerfile.kong
+        - gateway/kong/paperless-bootstrap.yml
+        - gateway/plugins/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/gateway.yml
+    - if: '$CI_COMMIT_BRANCH == "Development"'
+      changes:
+        - gateway/Dockerfile.kong
+        - gateway/kong/paperless-bootstrap.yml
+        - gateway/plugins/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/gateway.yml
+
+scan_kong_image:
+  extends: .container-scan-base
+  variables:
+    CS_IMAGE: archive://image.tar.gz
+  dependencies:
+    - docker_kong
+  rules:
+    - !reference [docker_kong, rules]
+
+# ==============================================================================
+# 5. PUBLISH IMAGES (Development branch only)
+# ==============================================================================
+publish_gateway_configurator:
+  extends: .publish-image
+  variables:
+    IMAGE_NAME: gateway-configure
+    DOCKERFILE_PATH: gateway/Dockerfile.configurator
+    BUILD_CONTEXT: gateway
+  dependencies:
+    - docker_gateway_configurator
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_COMMIT_BRANCH == "Development"'
+      changes:
+        - gateway/Dockerfile.configurator
+        - gateway/configurator-requirements.txt
+        - gateway/scripts/**/*
+        - gateway/tests/**/*
+        - gateway/kong/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/gateway.yml
+
+publish_kong:
+  extends: .publish-image
+  variables:
+    IMAGE_NAME: kong
+    DOCKERFILE_PATH: gateway/Dockerfile.kong
+    BUILD_CONTEXT: gateway
+  dependencies:
+    - docker_kong
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_COMMIT_BRANCH == "Development"'
+      changes:
+        - gateway/Dockerfile.kong
+        - gateway/kong/paperless-bootstrap.yml
+        - gateway/plugins/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/gateway.yml

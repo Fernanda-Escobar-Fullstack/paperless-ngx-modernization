@@ -1,0 +1,827 @@
+[
+  {
+    "documentId": 1,
+    "title": "Invoice 001",
+    "content": "Monthly invoice for electricity payment issued by Synthetic Supplier. Sample reference 001.",
+    "documentTypeId": 1,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-01",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 2,
+    "title": "Invoice 002",
+    "content": "Monthly invoice for electricity payment issued by Synthetic Supplier. Sample reference 002.",
+    "documentTypeId": 1,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-02",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 3,
+    "title": "Invoice 003",
+    "content": "Monthly invoice for electricity payment issued by Synthetic Supplier. Sample reference 003.",
+    "documentTypeId": 1,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-03",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 4,
+    "title": "Invoice 004",
+    "content": "Monthly invoice for electricity payment issued by Synthetic Supplier. Sample reference 004.",
+    "documentTypeId": 1,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-04",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 5,
+    "title": "Invoice 005",
+    "content": "Monthly invoice for electricity payment issued by Synthetic Supplier. Sample reference 005.",
+    "documentTypeId": 1,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-05",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 6,
+    "title": "Invoice 006",
+    "content": "Monthly invoice for electricity payment issued by Synthetic Supplier. Sample reference 006.",
+    "documentTypeId": 1,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-06",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 7,
+    "title": "Invoice 007",
+    "content": "Monthly invoice for electricity payment issued by Synthetic Supplier. Sample reference 007.",
+    "documentTypeId": 1,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-07",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 8,
+    "title": "Invoice 008",
+    "content": "Monthly invoice for electricity payment issued by Synthetic Supplier. Sample reference 008.",
+    "documentTypeId": 1,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-08",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 9,
+    "title": "Invoice 009",
+    "content": "Monthly invoice for electricity payment issued by Synthetic Supplier. Sample reference 009.",
+    "documentTypeId": 1,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-09",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 10,
+    "title": "Invoice 010",
+    "content": "Monthly invoice for electricity payment issued by Synthetic Supplier. Sample reference 010.",
+    "documentTypeId": 1,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-10",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 11,
+    "title": "Invoice 011",
+    "content": "Monthly invoice for electricity payment issued by Synthetic Supplier. Sample reference 011.",
+    "documentTypeId": 1,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-11",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 12,
+    "title": "Invoice 012",
+    "content": "Monthly invoice for electricity payment issued by Synthetic Supplier. Sample reference 012.",
+    "documentTypeId": 1,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-12",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 13,
+    "title": "Invoice 013",
+    "content": "Monthly invoice for electricity payment issued by Synthetic Supplier. Sample reference 013.",
+    "documentTypeId": 1,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-13",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 14,
+    "title": "Invoice 014",
+    "content": "Monthly invoice for electricity payment issued by Synthetic Supplier. Sample reference 014.",
+    "documentTypeId": 1,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-14",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 15,
+    "title": "Invoice 015",
+    "content": "Monthly invoice for electricity payment issued by Synthetic Supplier. Sample reference 015.",
+    "documentTypeId": 1,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-15",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 16,
+    "title": "Contract 001",
+    "content": "Service contract describing delivery terms and renewal conditions. Sample reference 016.",
+    "documentTypeId": 2,
+    "tagIds": [
+      2
+    ],
+    "created": "2026-01-01",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 17,
+    "title": "Contract 002",
+    "content": "Service contract describing delivery terms and renewal conditions. Sample reference 017.",
+    "documentTypeId": 2,
+    "tagIds": [
+      2
+    ],
+    "created": "2026-01-02",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 18,
+    "title": "Contract 003",
+    "content": "Service contract describing delivery terms and renewal conditions. Sample reference 018.",
+    "documentTypeId": 2,
+    "tagIds": [
+      2
+    ],
+    "created": "2026-01-03",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 19,
+    "title": "Contract 004",
+    "content": "Service contract describing delivery terms and renewal conditions. Sample reference 019.",
+    "documentTypeId": 2,
+    "tagIds": [
+      2
+    ],
+    "created": "2026-01-04",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 20,
+    "title": "Contract 005",
+    "content": "Service contract describing delivery terms and renewal conditions. Sample reference 020.",
+    "documentTypeId": 2,
+    "tagIds": [
+      2
+    ],
+    "created": "2026-01-05",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 21,
+    "title": "Contract 006",
+    "content": "Service contract describing delivery terms and renewal conditions. Sample reference 021.",
+    "documentTypeId": 2,
+    "tagIds": [
+      2
+    ],
+    "created": "2026-01-06",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 22,
+    "title": "Contract 007",
+    "content": "Service contract describing delivery terms and renewal conditions. Sample reference 022.",
+    "documentTypeId": 2,
+    "tagIds": [
+      2
+    ],
+    "created": "2026-01-07",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 23,
+    "title": "Contract 008",
+    "content": "Service contract describing delivery terms and renewal conditions. Sample reference 023.",
+    "documentTypeId": 2,
+    "tagIds": [
+      2
+    ],
+    "created": "2026-01-08",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 24,
+    "title": "Contract 009",
+    "content": "Service contract describing delivery terms and renewal conditions. Sample reference 024.",
+    "documentTypeId": 2,
+    "tagIds": [
+      2
+    ],
+    "created": "2026-01-09",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 25,
+    "title": "Contract 010",
+    "content": "Service contract describing delivery terms and renewal conditions. Sample reference 025.",
+    "documentTypeId": 2,
+    "tagIds": [
+      2
+    ],
+    "created": "2026-01-10",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 26,
+    "title": "Contract 011",
+    "content": "Service contract describing delivery terms and renewal conditions. Sample reference 026.",
+    "documentTypeId": 2,
+    "tagIds": [
+      2
+    ],
+    "created": "2026-01-11",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 27,
+    "title": "Contract 012",
+    "content": "Service contract describing delivery terms and renewal conditions. Sample reference 027.",
+    "documentTypeId": 2,
+    "tagIds": [
+      2
+    ],
+    "created": "2026-01-12",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 28,
+    "title": "Contract 013",
+    "content": "Service contract describing delivery terms and renewal conditions. Sample reference 028.",
+    "documentTypeId": 2,
+    "tagIds": [
+      2
+    ],
+    "created": "2026-01-13",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 29,
+    "title": "Contract 014",
+    "content": "Service contract describing delivery terms and renewal conditions. Sample reference 029.",
+    "documentTypeId": 2,
+    "tagIds": [
+      2
+    ],
+    "created": "2026-01-14",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 30,
+    "title": "Contract 015",
+    "content": "Service contract describing delivery terms and renewal conditions. Sample reference 030.",
+    "documentTypeId": 2,
+    "tagIds": [
+      2
+    ],
+    "created": "2026-01-15",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 31,
+    "title": "Report 001",
+    "content": "Monthly report describing document processing and archive maintenance. Sample reference 031.",
+    "documentTypeId": 3,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-01",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 32,
+    "title": "Report 002",
+    "content": "Monthly report describing document processing and archive maintenance. Sample reference 032.",
+    "documentTypeId": 3,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-02",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 33,
+    "title": "Report 003",
+    "content": "Monthly report describing document processing and archive maintenance. Sample reference 033.",
+    "documentTypeId": 3,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-03",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 34,
+    "title": "Report 004",
+    "content": "Monthly report describing document processing and archive maintenance. Sample reference 034.",
+    "documentTypeId": 3,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-04",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 35,
+    "title": "Report 005",
+    "content": "Monthly report describing document processing and archive maintenance. Sample reference 035.",
+    "documentTypeId": 3,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-05",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 36,
+    "title": "Report 006",
+    "content": "Monthly report describing document processing and archive maintenance. Sample reference 036.",
+    "documentTypeId": 3,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-06",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 37,
+    "title": "Report 007",
+    "content": "Monthly report describing document processing and archive maintenance. Sample reference 037.",
+    "documentTypeId": 3,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-07",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 38,
+    "title": "Report 008",
+    "content": "Monthly report describing document processing and archive maintenance. Sample reference 038.",
+    "documentTypeId": 3,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-08",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 39,
+    "title": "Report 009",
+    "content": "Monthly report describing document processing and archive maintenance. Sample reference 039.",
+    "documentTypeId": 3,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-09",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 40,
+    "title": "Report 010",
+    "content": "Monthly report describing document processing and archive maintenance. Sample reference 040.",
+    "documentTypeId": 3,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-10",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 41,
+    "title": "Report 011",
+    "content": "Monthly report describing document processing and archive maintenance. Sample reference 041.",
+    "documentTypeId": 3,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-11",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 42,
+    "title": "Report 012",
+    "content": "Monthly report describing document processing and archive maintenance. Sample reference 042.",
+    "documentTypeId": 3,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-12",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 43,
+    "title": "Report 013",
+    "content": "Monthly report describing document processing and archive maintenance. Sample reference 043.",
+    "documentTypeId": 3,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-13",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 44,
+    "title": "Report 014",
+    "content": "Monthly report describing document processing and archive maintenance. Sample reference 044.",
+    "documentTypeId": 3,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-14",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 45,
+    "title": "Report 015",
+    "content": "Monthly report describing document processing and archive maintenance. Sample reference 045.",
+    "documentTypeId": 3,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-15",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 46,
+    "title": "Receipt 001",
+    "content": "Receipt confirming payment for office supplies from Synthetic Store. Sample reference 046.",
+    "documentTypeId": 4,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-01",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 47,
+    "title": "Receipt 002",
+    "content": "Receipt confirming payment for office supplies from Synthetic Store. Sample reference 047.",
+    "documentTypeId": 4,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-02",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 48,
+    "title": "Receipt 003",
+    "content": "Receipt confirming payment for office supplies from Synthetic Store. Sample reference 048.",
+    "documentTypeId": 4,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-03",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 49,
+    "title": "Receipt 004",
+    "content": "Receipt confirming payment for office supplies from Synthetic Store. Sample reference 049.",
+    "documentTypeId": 4,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-04",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 50,
+    "title": "Receipt 005",
+    "content": "Receipt confirming payment for office supplies from Synthetic Store. Sample reference 050.",
+    "documentTypeId": 4,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-05",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 51,
+    "title": "Receipt 006",
+    "content": "Receipt confirming payment for office supplies from Synthetic Store. Sample reference 051.",
+    "documentTypeId": 4,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-06",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 52,
+    "title": "Receipt 007",
+    "content": "Receipt confirming payment for office supplies from Synthetic Store. Sample reference 052.",
+    "documentTypeId": 4,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-07",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 53,
+    "title": "Receipt 008",
+    "content": "Receipt confirming payment for office supplies from Synthetic Store. Sample reference 053.",
+    "documentTypeId": 4,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-08",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 54,
+    "title": "Receipt 009",
+    "content": "Receipt confirming payment for office supplies from Synthetic Store. Sample reference 054.",
+    "documentTypeId": 4,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-09",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 55,
+    "title": "Receipt 010",
+    "content": "Receipt confirming payment for office supplies from Synthetic Store. Sample reference 055.",
+    "documentTypeId": 4,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-10",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 56,
+    "title": "Receipt 011",
+    "content": "Receipt confirming payment for office supplies from Synthetic Store. Sample reference 056.",
+    "documentTypeId": 4,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-11",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 57,
+    "title": "Receipt 012",
+    "content": "Receipt confirming payment for office supplies from Synthetic Store. Sample reference 057.",
+    "documentTypeId": 4,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-12",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 58,
+    "title": "Receipt 013",
+    "content": "Receipt confirming payment for office supplies from Synthetic Store. Sample reference 058.",
+    "documentTypeId": 4,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-13",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 59,
+    "title": "Receipt 014",
+    "content": "Receipt confirming payment for office supplies from Synthetic Store. Sample reference 059.",
+    "documentTypeId": 4,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-14",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 60,
+    "title": "Receipt 015",
+    "content": "Receipt confirming payment for office supplies from Synthetic Store. Sample reference 060.",
+    "documentTypeId": 4,
+    "tagIds": [
+      1
+    ],
+    "created": "2026-01-15",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 61,
+    "title": "Letter 001",
+    "content": "Letter requesting archive access for the operations department. Sample reference 061.",
+    "documentTypeId": 5,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-01",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 62,
+    "title": "Letter 002",
+    "content": "Letter requesting archive access for the operations department. Sample reference 062.",
+    "documentTypeId": 5,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-02",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 63,
+    "title": "Letter 003",
+    "content": "Letter requesting archive access for the operations department. Sample reference 063.",
+    "documentTypeId": 5,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-03",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 64,
+    "title": "Letter 004",
+    "content": "Letter requesting archive access for the operations department. Sample reference 064.",
+    "documentTypeId": 5,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-04",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 65,
+    "title": "Letter 005",
+    "content": "Letter requesting archive access for the operations department. Sample reference 065.",
+    "documentTypeId": 5,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-05",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 66,
+    "title": "Letter 006",
+    "content": "Letter requesting archive access for the operations department. Sample reference 066.",
+    "documentTypeId": 5,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-06",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 67,
+    "title": "Letter 007",
+    "content": "Letter requesting archive access for the operations department. Sample reference 067.",
+    "documentTypeId": 5,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-07",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 68,
+    "title": "Letter 008",
+    "content": "Letter requesting archive access for the operations department. Sample reference 068.",
+    "documentTypeId": 5,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-08",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 69,
+    "title": "Letter 009",
+    "content": "Letter requesting archive access for the operations department. Sample reference 069.",
+    "documentTypeId": 5,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-09",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 70,
+    "title": "Letter 010",
+    "content": "Letter requesting archive access for the operations department. Sample reference 070.",
+    "documentTypeId": 5,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-10",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 71,
+    "title": "Letter 011",
+    "content": "Letter requesting archive access for the operations department. Sample reference 071.",
+    "documentTypeId": 5,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-11",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 72,
+    "title": "Letter 012",
+    "content": "Letter requesting archive access for the operations department. Sample reference 072.",
+    "documentTypeId": 5,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-12",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 73,
+    "title": "Letter 013",
+    "content": "Letter requesting archive access for the operations department. Sample reference 073.",
+    "documentTypeId": 5,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-13",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 74,
+    "title": "Letter 014",
+    "content": "Letter requesting archive access for the operations department. Sample reference 074.",
+    "documentTypeId": 5,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-14",
+    "sourceVersion": 1
+  },
+  {
+    "documentId": 75,
+    "title": "Letter 015",
+    "content": "Letter requesting archive access for the operations department. Sample reference 075.",
+    "documentTypeId": 5,
+    "tagIds": [
+      3
+    ],
+    "created": "2026-01-15",
+    "sourceVersion": 1
+  }
+]

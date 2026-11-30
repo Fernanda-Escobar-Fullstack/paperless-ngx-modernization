@@ -1,0 +1,63 @@
+.docker-build-base:
+  stage: container-build
+  image: docker:27.5.1-cli
+  services:
+    - name: docker:27.5.1-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: /certs
+    DOCKER_TLS_VERIFY: "1"
+    DOCKER_CERT_PATH: "$DOCKER_TLS_CERTDIR/client"
+  script:
+    - |
+      set -eu
+      echo "=== Building Docker image ($IMAGE_NAME) ==="
+      image_tag="validation/${IMAGE_NAME}:${CI_COMMIT_SHA}"
+      docker build \
+        --pull \
+        --file "$DOCKERFILE_PATH" \
+        --label "org.opencontainers.image.revision=$CI_COMMIT_SHA" \
+        --tag "$image_tag" \
+        "$BUILD_CONTEXT"
+      docker save --output image.tar "$image_tag"
+      gzip -1 image.tar
+      chmod 644 image.tar.gz
+      echo "=== Docker build succeeded ($IMAGE_NAME) ==="
+  artifacts:
+    paths:
+      - image.tar.gz
+    expire_in: 1 day
+
+.container-scan-base:
+  extends: container_scanning
+  stage: security-scan
+  allow_failure: false
+  services: []
+  variables:
+    CS_DISABLE_LANGUAGE_VULNERABILITY_SCAN: "false"
+
+.publish-image:
+  stage: publish-images
+  image: docker:27.5.1-cli
+  services:
+    - name: docker:27.5.1-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: /certs
+    DOCKER_TLS_VERIFY: "1"
+    DOCKER_CERT_PATH: "$DOCKER_TLS_CERTDIR/client"
+  before_script:
+    - printf '%s' "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" --username "$CI_REGISTRY_USER" --password-stdin
+    - docker info
+  script:
+    - |
+      set -eu
+      image="$CI_REGISTRY_IMAGE/$IMAGE_NAME"
+      branch_tag="$CI_COMMIT_REF_SLUG"
+      docker load --input image.tar.gz
+      docker tag "validation/${IMAGE_NAME}:$CI_COMMIT_SHA" "$image:$CI_COMMIT_SHA"
+      docker tag "validation/${IMAGE_NAME}:$CI_COMMIT_SHA" "$image:$branch_tag"
+      docker push "$image:$CI_COMMIT_SHA"
+      docker push "$image:$branch_tag"

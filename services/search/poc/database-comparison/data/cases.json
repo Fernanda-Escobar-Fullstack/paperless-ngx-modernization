@@ -1,0 +1,165 @@
+[
+  {
+    "name": "Full-text invoice",
+    "q": "invoice",
+    "expectedIds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ]
+  },
+  {
+    "name": "Stemming invoices",
+    "q": "invoices",
+    "expectedIds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ]
+  },
+  {
+    "name": "Invoice and matching type",
+    "q": "invoice",
+    "documentTypeId": 1,
+    "expectedIds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ]
+  },
+  {
+    "name": "Invoice and incompatible type",
+    "q": "invoice",
+    "documentTypeId": 2,
+    "expectedIds": []
+  },
+  {
+    "name": "Payment and finance tag",
+    "q": "payment",
+    "tagId": 1,
+    "expectedIds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      46,
+      47,
+      48,
+      49,
+      50,
+      51,
+      52,
+      53,
+      54,
+      55,
+      56,
+      57,
+      58,
+      59,
+      60
+    ]
+  },
+  {
+    "name": "Invoice and inclusive date range",
+    "q": "invoice",
+    "createdAfter": "2026-01-10",
+    "createdBefore": "2026-01-12",
+    "expectedIds": [
+      10,
+      11,
+      12
+    ]
+  },
+  {
+    "name": "Combined text type tag and date",
+    "q": "invoice",
+    "documentTypeId": 1,
+    "tagId": 1,
+    "createdAfter": "2026-01-10",
+    "createdBefore": "2026-01-12",
+    "expectedIds": [
+      10,
+      11,
+      12
+    ]
+  },
+  {
+    "name": "Unknown word",
+    "q": "zzzxqv",
+    "expectedIds": []
+  },
+  {
+    "name": "Filter only report type",
+    "documentTypeId": 3,
+    "expectedIds": [
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42,
+      43,
+      44,
+      45
+    ]
+  },
+  {
+    "name": "Payment and unrelated tag",
+    "q": "payment",
+    "tagId": 2,
+    "expectedIds": []
+  }
+]

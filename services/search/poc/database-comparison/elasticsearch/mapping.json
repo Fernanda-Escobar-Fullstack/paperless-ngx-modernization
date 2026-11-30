@@ -1,0 +1,15 @@
+{
+  "settings": {"number_of_shards": 1, "number_of_replicas": 0},
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "documentId": {"type": "long"},
+      "title": {"type": "text", "analyzer": "english"},
+      "content": {"type": "text", "analyzer": "english"},
+      "documentTypeId": {"type": "integer"},
+      "tagIds": {"type": "integer"},
+      "created": {"type": "date", "format": "strict_date"},
+      "sourceVersion": {"type": "integer"}
+    }
+  }
+}

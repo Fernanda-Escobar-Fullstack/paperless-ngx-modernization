@@ -1,0 +1,41 @@
+_format_version: "3.0"
+_transform: true
+
+plugins:
+  - name: correlation-id
+    config:
+      header_name: X-Correlation-ID
+      generator: uuid
+      echo_downstream: true
+
+services:
+  - name: ocr-acl
+    url: http://ocr-acl:8080
+    connect_timeout: 5000
+    write_timeout: 360000
+    read_timeout: 360000
+    routes:
+      - name: legacy-remote-ocr
+        paths:
+          - /azure
+          - /documentintelligence
+        strip_path: false
+        methods:
+          - GET
+          - POST
+
+  - name: gateway-health
+    url: http://127.0.0.1:65535
+    routes:
+      - name: healthz
+        paths:
+          - /healthz
+        methods:
+          - GET
+        strip_path: false
+    plugins:
+      - name: request-termination
+        config:
+          status_code: 200
+          content_type: application/json
+          body: '{"status":"ok","service":"api-gateway"}'

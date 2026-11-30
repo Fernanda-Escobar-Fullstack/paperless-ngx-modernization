@@ -1,0 +1,732 @@
+openapi: 3.1.0
+info:
+  title: Paperless Search Service API
+  version: 1.0.0
+  summary: Search and index-management API for Paperless-ngx documents.
+  description: 'The Search service owns its search index, not the canonical documents.
+
+    Paperless-ngx remains the source of truth. Only the gateway exposes the
+
+    public routes; index-management routes are internal service-to-service APIs.
+
+
+    All versioned operations use /v1. Breaking changes require /v2.
+
+    Errors use application/problem+json. Health endpoints are unauthenticated
+
+    and return HealthResponse, including readiness failures.
+
+
+    Security uses Keycloak Bearer JWT access tokens. Protected operations document required client roles
+    with `x-required-roles`. The gateway preserves a valid `X-Correlation-ID` or generates one when absent;
+    services return 400 if they receive it missing or invalid. Correlation IDs must be propagated to logs
+    and asynchronous messages. Health endpoints are not routed through the gateway.'
+servers:
+- url: http://localhost:8080
+  description: Local API Gateway
+- url: http://search-service:8000
+  description: Internal service address for contract tests only
+tags:
+- name: Search
+- name: Suggestions
+- name: Similar Documents
+- name: Index Management
+- name: Operations
+security:
+- bearerAuth: []
+paths:
+  /v1/search/documents:
+    get:
+      tags:
+      - Search
+      operationId: searchDocuments
+      summary: Search documents visible to the authenticated user
+      x-gateway:
+        routeId: search-documents
+        exposure: public
+        timeoutMs: 10000
+        maxBodyBytes: 1048576
+      parameters:
+      - $ref: ../../common/v1/components.yaml#/components/parameters/CorrelationId
+      - $ref: ../../common/v1/components.yaml#/components/parameters/TraceParent
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 512
+      - $ref: ../../common/v1/components.yaml#/components/parameters/Page
+      - $ref: ../../common/v1/components.yaml#/components/parameters/PageSize
+      - name: correspondentId
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          format: int64
+      - name: documentTypeId
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          format: int64
+      - name: tagIds
+        in: query
+        description: Repeat the parameter to filter by multiple tags.
+        style: form
+        explode: true
+        schema:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+      - name: createdAfter
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: createdBefore
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: ordering
+        in: query
+        schema:
+          type: string
+          enum:
+          - relevance
+          - created
+          - title
+          default: relevance
+      responses:
+        '200':
+          description: Search results after document-level authorization filtering.
+          headers:
+            X-Correlation-ID:
+              $ref: ../../common/v1/components.yaml#/components/headers/X-Correlation-ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - pagination
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SearchResult'
+                  pagination:
+                    $ref: ../../common/v1/components.yaml#/components/schemas/PageMeta
+        '400':
+          $ref: ../../common/v1/components.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ../../common/v1/components.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ../../common/v1/components.yaml#/components/responses/Forbidden
+        '422':
+          $ref: ../../common/v1/components.yaml#/components/responses/UnprocessableEntity
+        '429':
+          $ref: ../../common/v1/components.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ../../common/v1/components.yaml#/components/responses/InternalServerError
+        '503':
+          $ref: ../../common/v1/components.yaml#/components/responses/ServiceUnavailable
+      x-required-roles:
+      - search:read
+  /v1/search/documents/suggestions:
+    get:
+      tags:
+      - Suggestions
+      operationId: getSearchSuggestions
+      summary: Return suggestions based on visible documents
+      x-gateway:
+        routeId: search-suggestions
+        exposure: public
+        timeoutMs: 5000
+        maxBodyBytes: 1048576
+      parameters:
+      - $ref: ../../common/v1/components.yaml#/components/parameters/CorrelationId
+      - $ref: ../../common/v1/components.yaml#/components/parameters/TraceParent
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 5
+      responses:
+        '200':
+          description: Suggestions filtered to documents visible to the caller.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - text
+                      - kind
+                      properties:
+                        text:
+                          type: string
+                        kind:
+                          type: string
+                          enum:
+                          - title
+                          - correspondent
+                          - tag
+                          - documentType
+          '400':
+            $ref: ../../common/v1/components.yaml#/components/responses/BadRequest
+          '401':
+            $ref: ../../common/v1/components.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../../common/v1/components.yaml#/components/responses/Forbidden
+          '429':
+            $ref: ../../common/v1/components.yaml#/components/responses/TooManyRequests
+          '500':
+            $ref: ../../common/v1/components.yaml#/components/responses/InternalServerError
+          '503':
+            $ref: ../../common/v1/components.yaml#/components/responses/ServiceUnavailable
+          headers:
+            X-Correlation-ID:
+              $ref: ../../common/v1/components.yaml#/components/headers/X-Correlation-ID
+        '400':
+          $ref: ../../common/v1/components.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ../../common/v1/components.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ../../common/v1/components.yaml#/components/responses/Forbidden
+        '429':
+          $ref: ../../common/v1/components.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ../../common/v1/components.yaml#/components/responses/InternalServerError
+        '503':
+          $ref: ../../common/v1/components.yaml#/components/responses/ServiceUnavailable
+      x-required-roles:
+      - search:read
+  /v1/search/documents/{documentId}/similar:
+    get:
+      tags:
+      - Similar Documents
+      operationId: getSimilarDocuments
+      summary: Find documents similar to a visible document
+      x-gateway:
+        routeId: search-similar
+        exposure: public
+        timeoutMs: 10000
+        maxBodyBytes: 1048576
+      parameters:
+      - $ref: ../../common/v1/components.yaml#/components/parameters/CorrelationId
+      - $ref: ../../common/v1/components.yaml#/components/parameters/TraceParent
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          format: int64
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 10
+      responses:
+        '200':
+          description: Similar visible documents.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SearchResult'
+          headers:
+            X-Correlation-ID:
+              $ref: ../../common/v1/components.yaml#/components/headers/X-Correlation-ID
+        '400':
+          $ref: ../../common/v1/components.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ../../common/v1/components.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ../../common/v1/components.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ../../common/v1/components.yaml#/components/responses/NotFound
+        '429':
+          $ref: ../../common/v1/components.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ../../common/v1/components.yaml#/components/responses/InternalServerError
+        '503':
+          $ref: ../../common/v1/components.yaml#/components/responses/ServiceUnavailable
+      x-required-roles:
+      - search:read
+  /v1/search/index/documents/{documentId}:
+    put:
+      tags:
+      - Index Management
+      operationId: upsertIndexedDocument
+      summary: Create or update a document in the search index
+      description: 'Internal service-to-service operation. `sourceVersion` is monotonically
+
+        increasing per document and maintained by the ACL synchronization ledger from
+        canonical Paperless snapshots. Lower versions are rejected with 409. Replaying
+
+        the same version and identical canonical payload is idempotent; the same
+
+        version with a different payload is rejected with 409.
+
+        The caller must supply the canonical visibility metadata from the monolith.
+
+        '
+      x-gateway:
+        routeId: search-index-upsert
+        exposure: internal
+        timeoutMs: 30000
+        maxBodyBytes: 11534336
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: ../../common/v1/components.yaml#/components/parameters/CorrelationId
+      - $ref: ../../common/v1/components.yaml#/components/parameters/TraceParent
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IndexDocumentRequest'
+      responses:
+        '204':
+          description: Index updated successfully.
+          headers:
+            X-Correlation-ID:
+              $ref: ../../common/v1/components.yaml#/components/headers/X-Correlation-ID
+        '400':
+          $ref: ../../common/v1/components.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ../../common/v1/components.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ../../common/v1/components.yaml#/components/responses/Forbidden
+        '409':
+          $ref: ../../common/v1/components.yaml#/components/responses/Conflict
+        '413':
+          $ref: ../../common/v1/components.yaml#/components/responses/PayloadTooLarge
+        '422':
+          $ref: ../../common/v1/components.yaml#/components/responses/UnprocessableEntity
+        '500':
+          $ref: ../../common/v1/components.yaml#/components/responses/InternalServerError
+        '503':
+          $ref: ../../common/v1/components.yaml#/components/responses/ServiceUnavailable
+      x-required-roles:
+      - search:index-write
+    delete:
+      tags:
+      - Index Management
+      operationId: deleteIndexedDocument
+      summary: Delete a document from the search index using a versioned tombstone
+      description: 'Internal service-to-service operation. `sourceVersion` is required and
+
+        must be greater than the currently indexed version. The service stores a
+
+        tombstone so delayed updates with an older version cannot resurrect the
+
+        document. Replaying the same version is idempotent.
+
+        '
+      x-gateway:
+        routeId: search-index-delete
+        exposure: internal
+        timeoutMs: 10000
+        maxBodyBytes: 1048576
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: ../../common/v1/components.yaml#/components/parameters/CorrelationId
+      - $ref: ../../common/v1/components.yaml#/components/parameters/TraceParent
+      - name: documentId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          format: int64
+      - name: sourceVersion
+        in: query
+        required: true
+        description: Monotonically increasing canonical document version.
+        schema:
+          type: integer
+          minimum: 1
+      responses:
+        '204':
+          description: Tombstone stored; document is no longer searchable.
+          headers:
+            X-Correlation-ID:
+              $ref: ../../common/v1/components.yaml#/components/headers/X-Correlation-ID
+        '400':
+          $ref: ../../common/v1/components.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ../../common/v1/components.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ../../common/v1/components.yaml#/components/responses/Forbidden
+        '409':
+          $ref: ../../common/v1/components.yaml#/components/responses/Conflict
+        '500':
+          $ref: ../../common/v1/components.yaml#/components/responses/InternalServerError
+        '503':
+          $ref: ../../common/v1/components.yaml#/components/responses/ServiceUnavailable
+      x-required-roles:
+      - search:index-delete
+  /v1/search/index/rebuild:
+    post:
+      tags:
+      - Index Management
+      operationId: startIndexRebuild
+      summary: Start a full search-index rebuild
+      description: 'Internal operation. The implementation must use the agreed monolith
+
+        integration mechanism (paginated internal API or replayable events).
+
+        Rebuilds run asynchronously and do not change the monolith source of truth.
+
+        '
+      x-gateway:
+        routeId: search-index-rebuild
+        exposure: internal
+        timeoutMs: 10000
+        maxBodyBytes: 1048576
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: ../../common/v1/components.yaml#/components/parameters/CorrelationId
+      - $ref: ../../common/v1/components.yaml#/components/parameters/TraceParent
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 8
+          maxLength: 128
+      responses:
+        '202':
+          description: Rebuild accepted.
+          headers:
+            Location:
+              description: URL of the rebuild operation.
+              schema:
+                type: string
+                format: uri-reference
+            X-Correlation-ID:
+              $ref: ../../common/v1/components.yaml#/components/headers/X-Correlation-ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - operationId
+                - status
+                properties:
+                  operationId:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                    enum:
+                    - queued
+                    - running
+        '400':
+          $ref: ../../common/v1/components.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ../../common/v1/components.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ../../common/v1/components.yaml#/components/responses/Forbidden
+        '409':
+          $ref: ../../common/v1/components.yaml#/components/responses/Conflict
+        '429':
+          $ref: ../../common/v1/components.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ../../common/v1/components.yaml#/components/responses/InternalServerError
+        '503':
+          $ref: ../../common/v1/components.yaml#/components/responses/ServiceUnavailable
+      x-required-roles:
+      - search:admin
+  /v1/search/index/operations/{operationId}:
+    get:
+      tags:
+      - Index Management
+      operationId: getIndexOperation
+      summary: Get the status of an index operation
+      x-gateway:
+        routeId: search-index-operation
+        exposure: internal
+        timeoutMs: 10000
+        maxBodyBytes: 1048576
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: ../../common/v1/components.yaml#/components/parameters/CorrelationId
+      - $ref: ../../common/v1/components.yaml#/components/parameters/TraceParent
+      - name: operationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Current operation status.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - operationId
+                - status
+                - createdAt
+                - updatedAt
+                properties:
+                  operationId:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                    enum:
+                    - queued
+                    - running
+                    - succeeded
+                    - failed
+                    - cancelled
+                  createdAt:
+                    type: string
+                    format: date-time
+                  updatedAt:
+                    type: string
+                    format: date-time
+                  error:
+                    $ref: ../../common/v1/components.yaml#/components/schemas/Problem
+          headers:
+            X-Correlation-ID:
+              $ref: ../../common/v1/components.yaml#/components/headers/X-Correlation-ID
+        '400':
+          $ref: ../../common/v1/components.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ../../common/v1/components.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ../../common/v1/components.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ../../common/v1/components.yaml#/components/responses/NotFound
+        '500':
+          $ref: ../../common/v1/components.yaml#/components/responses/InternalServerError
+        '503':
+          $ref: ../../common/v1/components.yaml#/components/responses/ServiceUnavailable
+      x-required-roles:
+      - search:index-read
+  /health/live:
+    get:
+      tags:
+      - Operations
+      operationId: getSearchLiveness
+      summary: Liveness probe
+      security: []
+      x-gateway:
+        exposure: none
+      responses:
+        '200':
+          description: Process is alive.
+          content:
+            application/json:
+              schema:
+                $ref: ../../common/v1/components.yaml#/components/schemas/HealthResponse
+  /health/ready:
+    get:
+      tags:
+      - Operations
+      operationId: getSearchReadiness
+      summary: Readiness probe
+      security: []
+      x-gateway:
+        exposure: none
+      responses:
+        '200':
+          description: Service is ready.
+          content:
+            application/json:
+              schema:
+                $ref: ../../common/v1/components.yaml#/components/schemas/HealthResponse
+        '503':
+          description: Service is not ready; body follows the same health schema.
+          content:
+            application/json:
+              schema:
+                $ref: ../../common/v1/components.yaml#/components/schemas/HealthResponse
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: ../../common/v1/components.yaml#/components/securitySchemes/bearerAuth
+  schemas:
+    SearchResult:
+      type: object
+      required:
+      - documentId
+      - title
+      - score
+      - updatedAt
+      properties:
+        documentId:
+          type: integer
+          format: int64
+          minimum: 1
+        title:
+          type: string
+        snippet:
+          type: string
+        score:
+          type: number
+        correspondent:
+          type:
+          - string
+          - 'null'
+        documentType:
+          type:
+          - string
+          - 'null'
+        tags:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        correspondentId:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 1
+        documentTypeId:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 1
+        tagIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+          uniqueItems: true
+        created:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: Canonical creation date (calendar date, without time).
+    IndexDocumentRequest:
+      type: object
+      required:
+      - sourceVersion
+      - title
+      - content
+      - updatedAt
+      - permissions
+      properties:
+        sourceVersion:
+          type: integer
+          minimum: 1
+          description: Monotonically increasing version maintained by the ACL integration ledger for canonical Paperless snapshots.
+        title:
+          type: string
+          maxLength: 2048
+        content:
+          type: string
+          description: UTF-8 content with a maximum encoded size of 10 MiB, enforced by the service in
+            bytes.
+        updatedAt:
+          type: string
+          format: date-time
+        ownerId:
+          type:
+          - string
+          - 'null'
+          description: Opaque monolith user identifier mapped from the canonical ACL identity; not necessarily
+            equal to Keycloak sub.
+        permissions:
+          type: object
+          required:
+          - viewUserIds
+          - viewGroupIds
+          properties:
+            viewUserIds:
+              type: array
+              uniqueItems: true
+              items:
+                type: string
+                minLength: 1
+              description: Monolith user IDs mapped from identities; preserve Keycloak subject-to-monolith
+                mapping in the ACL integration layer.
+            viewGroupIds:
+              type: array
+              uniqueItems: true
+              items:
+                type: string
+                minLength: 1
+        metadata:
+          type: object
+          additionalProperties: true
+        correspondentId:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 1
+        documentTypeId:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          minimum: 1
+        tagIds:
+          type: array
+          uniqueItems: true
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+        created:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: Canonical creation date (calendar date, without time).

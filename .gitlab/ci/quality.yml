@@ -1,0 +1,41 @@
+# Repository-wide validation that is not owned by a single service pipeline.
+
+.validation-rules:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
+ci_configuration_syntax:
+  stage: lint
+  image: python:3.12-slim
+  script:
+    - python -m pip install --no-cache-dir PyYAML==6.0.2
+    - python scripts/cloud/validate_ci_yaml.py
+  extends: .validation-rules
+
+ocr_worker_tests:
+  stage: test
+  image: python:3.12-slim
+  variables:
+    PYTHONPATH: services/ocr
+  script:
+    - python -m pip install --no-cache-dir -r services/ocr/worker/requirements.txt pytest
+    - python -m pytest services/ocr/tests/worker -q
+  extends: .validation-rules
+
+gateway_integration_tests:
+  stage: test
+  image: docker:27.5.1-cli
+  services:
+    - name: docker:27.5.1-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: /certs
+    DOCKER_TLS_VERIFY: "1"
+    DOCKER_CERT_PATH: "$DOCKER_TLS_CERTDIR/client"
+  script:
+    - docker info
+    - docker compose version
+    - docker compose -f gateway/docker-compose.yml --profile test run --build --rm gateway-test
+  extends: .validation-rules

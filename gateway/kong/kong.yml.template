@@ -1,0 +1,114 @@
+_format_version: "3.0"
+_transform: true
+
+plugins:
+  - name: correlation-id
+    config:
+      header_name: X-Correlation-ID
+      generator: uuid
+      echo_downstream: true
+  - name: codeforce-gateway
+    config:
+      header_name: X-Correlation-ID
+  - name: codeforce-claims
+    config:
+      expected_issuer: {{EXPECTED_ISSUER}}
+      audiences:
+        ocr: ocr-api
+        search: search-api
+
+consumers:
+  - username: keycloak-paperless
+
+jwt_secrets:
+{{JWT_SECRETS}}
+
+services:
+  - name: ocr
+    url: {{OCR_URL}}
+    connect_timeout: 5000
+    write_timeout: 120000
+    read_timeout: 120000
+    routes:
+      - name: ocr-public
+        paths:
+          - /v1/ocr
+        strip_path: false
+        methods:
+          - GET
+          - POST
+    plugins:
+      - name: jwt
+        config:
+          key_claim_name: kid
+          claims_to_verify:
+            - exp
+          uri_param_names:
+            - _disabled_jwt_query
+          cookie_names: []
+          maximum_expiration: 300
+          header_names:
+            - authorization
+
+  - name: search
+    url: {{SEARCH_URL}}
+    connect_timeout: 5000
+    write_timeout: 10000
+    read_timeout: {{SEARCH_READ_TIMEOUT}}
+    routes:
+      - name: search-public
+        paths:
+          - /v1/search/documents
+        strip_path: false
+        methods:
+          - GET
+    plugins:
+      - name: jwt
+        config:
+          key_claim_name: kid
+          claims_to_verify:
+            - exp
+          uri_param_names:
+            - _disabled_jwt_query
+          cookie_names: []
+          maximum_expiration: 300
+          header_names:
+            - authorization
+
+  - name: gateway-health
+    url: http://127.0.0.1:65535
+    routes:
+      - name: healthz
+        paths:
+          - /healthz
+        methods:
+          - GET
+        strip_path: false
+    plugins:
+      - name: request-termination
+        config:
+          status_code: 200
+          content_type: application/json
+          body: '{"status":"ok","service":"api-gateway"}'
+
+  - name: not-found
+    url: http://127.0.0.1:65535
+    routes:
+      - name: catch-all
+        paths:
+          - /
+        strip_path: false
+        methods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+          - HEAD
+          - OPTIONS
+    plugins:
+      - name: request-termination
+        config:
+          status_code: 404
+          content_type: application/problem+json
+          body: '{"code":"NOT_FOUND"}'

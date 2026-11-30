@@ -1,0 +1,174 @@
+# Search Microservice CI/CD Pipeline
+
+# ==============================================================================
+# 1. LINT
+# ==============================================================================
+lint_search:
+  stage: lint
+  extends: .node-base
+  script:
+    - npm run lint
+  rules:
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH || $CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - services/search/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/templates.yml
+        - .gitlab/ci/search.yml
+
+# ==============================================================================
+# 2. BUILD
+# ==============================================================================
+build_search:
+  stage: build
+  extends: .node-base
+  script:
+    - npm run build
+  artifacts:
+    name: "search-dist-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - services/search/dist/
+    expire_in: 1 week
+  rules:
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH || $CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - services/search/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/templates.yml
+        - .gitlab/ci/search.yml
+
+build_search_acl:
+  stage: build
+  extends: .dotnet-base
+  script:
+    - dotnet build ACL/Search/SearchAcl.Api.csproj -c Release
+  rules:
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH || $CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - ACL/Search/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/templates.yml
+        - .gitlab/ci/search.yml
+
+# ==============================================================================
+# 3. TEST
+# ==============================================================================
+test_search:
+  stage: test
+  extends: .node-base
+  script:
+    - npm test -- --ci --maxWorkers=2
+  rules:
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH || $CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - services/search/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/templates.yml
+        - .gitlab/ci/search.yml
+
+# ==============================================================================
+# 4. DOCKER BUILD (Validation)
+# ==============================================================================
+docker_search_service:
+  extends: .docker-build-base
+  variables:
+    IMAGE_NAME: search-service
+    DOCKERFILE_PATH: services/search/Dockerfile
+    BUILD_CONTEXT: services/search
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - services/search/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/search.yml
+    - if: '$CI_COMMIT_BRANCH == "Development"'
+      changes:
+        - services/search/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/search.yml
+
+scan_search_service_image:
+  extends: .container-scan-base
+  variables:
+    CS_IMAGE: archive://image.tar.gz
+  dependencies:
+    - docker_search_service
+  rules:
+    - !reference [docker_search_service, rules]
+
+docker_search_acl:
+  extends: .docker-build-base
+  variables:
+    IMAGE_NAME: search-acl
+    DOCKERFILE_PATH: ACL/Search/Dockerfile
+    BUILD_CONTEXT: .
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - ACL/Search/**/*
+        - .dockerignore
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/search.yml
+    - if: '$CI_COMMIT_BRANCH == "Development"'
+      changes:
+        - ACL/Search/**/*
+        - .dockerignore
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/search.yml
+
+scan_search_acl_image:
+  extends: .container-scan-base
+  variables:
+    CS_IMAGE: archive://image.tar.gz
+  dependencies:
+    - docker_search_acl
+  rules:
+    - !reference [docker_search_acl, rules]
+
+# ==============================================================================
+# 5. PUBLISH IMAGES (Development branch only)
+# ==============================================================================
+publish_search_service:
+  extends: .publish-image
+  variables:
+    IMAGE_NAME: search-service
+    DOCKERFILE_PATH: services/search/Dockerfile
+    BUILD_CONTEXT: services/search
+  dependencies:
+    - docker_search_service
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_COMMIT_BRANCH == "Development"'
+      changes:
+        - services/search/**/*
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/search.yml
+
+publish_search_acl:
+  extends: .publish-image
+  variables:
+    IMAGE_NAME: search-acl
+    DOCKERFILE_PATH: ACL/Search/Dockerfile
+    BUILD_CONTEXT: .
+  dependencies:
+    - docker_search_acl
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "Development" && $PUBLISH_ALL_IMAGES == "true"'
+    - if: '$CI_COMMIT_BRANCH == "Development"'
+      changes:
+        - ACL/Search/**/*
+        - .dockerignore
+        - .gitlab-ci.yml
+        - .gitlab/ci/docker-image-template.yml
+        - .gitlab/ci/search.yml

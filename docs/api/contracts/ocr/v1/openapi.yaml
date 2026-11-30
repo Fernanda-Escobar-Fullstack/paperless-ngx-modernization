@@ -1,0 +1,956 @@
+openapi: 3.1.0
+info:
+  title: OCR Service API
+  version: 1.0.0
+  summary: Asynchronous OCR for documents extracted from the Paperless-ngx monolith.
+  description: |-
+    Contract of the OCR microservice (Strangler Fig extraction of the
+    Paperless-ngx OCR/consumption step).
+    
+    ## Interaction model
+    
+    OCR is slow (seconds to minutes), so the API is **job-based**:
+    
+    1. `POST /v1/ocr/jobs` uploads a file (or references one in shared storage)
+       and returns `202 Accepted` with a job and a `Location` header.
+    2. The client polls `GET /v1/ocr/jobs/{jobId}` (honoring `Retry-After`); this is the supported completion mechanism in the current implementation. Event publication requires a separate approved contract.
+    3. When `status = succeeded`, the client reads
+       `GET /v1/ocr/jobs/{jobId}/result` (text + metadata) and, if produced,
+       downloads the searchable PDF from `.../result/artifact`.
+    
+    ## Conventions (apply to every operation)
+    
+    - **Versioning:** the major version is part of the path (`/v1`). Breaking
+      changes require `/v2`; additive changes are allowed within `/v1`.
+    - **Headers:** `Authorization: Bearer <JWT>` is required on protected routes.
+      `X-Correlation-ID` is optional in OCR requests; the API generates one if absent
+      and returns it in the response.
+    - **Errors:** API errors use `application/problem+json` (`Problem` schema). Health endpoints are an explicit exception and return `HealthResponse`.
+      `400` = request cannot be parsed / header or parameter missing or
+      malformed; `422` = parsed but semantically invalid.
+    - **Timestamps:** RFC 3339, UTC.
+    - **OCR options** represent the explicitly supported subset of Paperless settings. The ACL must not silently claim parity for legacy settings absent from this contract.
+    
+    ## Security and correlation
+    
+    Keycloak access tokens are sent as Bearer JWTs. Protected operations declare required client roles with `x-required-roles`. The gateway preserves a valid `X-Correlation-ID` or generates one when absent. The OCR service also generates one if absent (for direct requests). A supplied malformed or duplicated `X-Correlation-ID` returns `400 INVALID_CORRELATION_ID`. The same ID must be propagated to logs and asynchronous messages. Health endpoints are not routed through the gateway.
+  contact:
+    name: Capstone team – Paperless-ngx modernization
+  license:
+    name: Internal / academic use
+servers:
+- url: http://localhost:8003
+  description: OCR service exposed directly for local development; protected operations require a Keycloak JWT.
+- url: http://localhost:8085
+  description: API Gateway (local integrated docker-compose stack).
+- url: http://ocr-service:8000
+  description: Direct service address (internal network only; used by contract tests).
+tags:
+- name: OCR Jobs
+  description: Create, track and cancel OCR jobs.
+- name: OCR Results
+  description: Retrieve text and the searchable PDF produced by a job.
+- name: Operations
+  description: Liveness/readiness. Unversioned, unauthenticated, NOT routed through the gateway.
+security:
+- bearerAuth: []
+paths:
+  /v1/ocr/jobs:
+    post:
+      tags:
+      - OCR Jobs
+      operationId: createOcrJob
+      summary: Submit a document for OCR
+      description: 'Creates an OCR job. The file is provided either as a multipart upload or
+
+        by reference to an object in shared storage (JSON body).
+
+
+        **Idempotency.** If `Idempotency-Key` is sent, retries with the same key
+
+        and the same payload return the originally created job (header
+
+        `Idempotent-Replayed: true`) instead of creating a duplicate. Reusing a
+
+        key with a different payload returns `422 IDEMPOTENCY_KEY_REUSED`; a
+
+        concurrent request while the original upload is still being accepted returns `409 IDEMPOTENCY_REQUEST_IN_PROGRESS`. Once the job record is stored, a retry returns the same job and resumes queue dispatch if needed. Keys are retained for 24 h.
+
+
+        **Limits.** Max upload 50 MiB. Supported types: `application/pdf`,
+
+        `image/jpeg`, `image/png`, `image/tiff`, `image/webp`, `image/bmp`,
+        `image/gif`.
+
+        '
+      security:
+      - bearerAuth: []
+      x-gateway:
+        routeId: ocr-create-job
+        timeoutMs: 60000
+        maxBodyBytes: 57671680
+        exposure: public
+      parameters:
+      - $ref: '#/components/parameters/OcrCorrelationId'
+      - $ref: ../../common/v1/components.yaml#/components/parameters/TraceParent
+      - name: Idempotency-Key
+        in: header
+        required: false
+        description: Client-generated unique key (UUID recommended) making the POST safely retryable.
+        schema:
+          type: string
+          minLength: 8
+          maxLength: 128
+          pattern: ^[A-Za-z0-9._:-]+$
+        example: 7d0c6a52-9e1c-4b8e-8a65-5f2f0c7e9d31
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OcrJobUploadRequest'
+            encoding:
+              file:
+                contentType: application/pdf, image/jpeg, image/png, image/tiff, image/webp, image/bmp, image/gif
+              options:
+                contentType: application/json
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OcrJobByReferenceRequest'
+            example:
+              source:
+                storageUri: s3://paperless-inbox/2026/10/invoice-0042.pdf
+                mimeType: application/pdf
+              clientReference: consume-task-9c1f
+              options:
+                languages:
+                - spa
+                - eng
+                mode: skip
+      responses:
+        '202':
+          description: Job accepted and queued.
+          headers:
+            X-Correlation-ID:
+              $ref: ../../common/v1/components.yaml#/components/headers/X-Correlation-ID
+            Location:
+              description: URL of the created job.
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+              example: /v1/ocr/jobs/0b8d3f0e-6a1c-4c58-9d54-0f3b1c1a7e22
+            Idempotent-Replayed:
+              description: '`true` when this response replays a previous request with the same Idempotency-Key.'
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcrJob'
+              example:
+                jobId: 0b8d3f0e-6a1c-4c58-9d54-0f3b1c1a7e22
+                status: queued
+                documentId: null
+                clientReference: consume-task-9c1f
+                source:
+                  kind: reference
+                  mimeType: application/pdf
+                options:
+                  languages:
+                  - spa
+                  - eng
+                  mode: skip
+                  outputType: pdfa
+                  clean: clean
+                  deskew: true
+                  rotatePages: true
+                attempts: 0
+                createdAt: '2026-10-12T15:04:05Z'
+        '400':
+          $ref: ../../common/v1/components.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ../../common/v1/components.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ../../common/v1/components.yaml#/components/responses/Forbidden
+        '409':
+          $ref: ../../common/v1/components.yaml#/components/responses/Conflict
+        '413':
+          $ref: ../../common/v1/components.yaml#/components/responses/PayloadTooLarge
+        '415':
+          $ref: ../../common/v1/components.yaml#/components/responses/UnsupportedMediaType
+        '422':
+          $ref: ../../common/v1/components.yaml#/components/responses/UnprocessableEntity
+        '429':
+          $ref: ../../common/v1/components.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ../../common/v1/components.yaml#/components/responses/InternalServerError
+        '503':
+          $ref: ../../common/v1/components.yaml#/components/responses/ServiceUnavailable
+      x-required-roles:
+      - ocr:extract
+    get:
+      tags:
+      - OCR Jobs
+      operationId: listOcrJobs
+      summary: List OCR jobs of the caller
+      description: Returns the caller's jobs, newest first. Operators with `ocr:admin` see all jobs.
+      security:
+      - bearerAuth: []
+      x-gateway:
+        routeId: ocr-list-jobs
+        timeoutMs: 10000
+        exposure: public
+        maxBodyBytes: 1048576
+      parameters:
+      - $ref: '#/components/parameters/OcrCorrelationId'
+      - $ref: ../../common/v1/components.yaml#/components/parameters/TraceParent
+      - name: status
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/OcrJobStatus'
+      - name: documentId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+      - name: clientReference
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 128
+      - $ref: ../../common/v1/components.yaml#/components/parameters/Page
+      - $ref: ../../common/v1/components.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: A page of jobs.
+          headers:
+            X-Correlation-ID:
+              $ref: ../../common/v1/components.yaml#/components/headers/X-Correlation-ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcrJobPage'
+        '400':
+          $ref: ../../common/v1/components.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ../../common/v1/components.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ../../common/v1/components.yaml#/components/responses/Forbidden
+        '422':
+          $ref: ../../common/v1/components.yaml#/components/responses/UnprocessableEntity
+        '429':
+          $ref: ../../common/v1/components.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ../../common/v1/components.yaml#/components/responses/InternalServerError
+        '503':
+          $ref: ../../common/v1/components.yaml#/components/responses/ServiceUnavailable
+      x-required-roles:
+      - ocr:job-read
+  /v1/ocr/jobs/{jobId}:
+    parameters:
+    - $ref: '#/components/parameters/JobId'
+    get:
+      tags:
+      - OCR Jobs
+      operationId: getOcrJob
+      summary: Get the status of an OCR job
+      description: 'While the job is `queued` or `processing` the response carries a
+
+        `Retry-After` header suggesting the next polling delay.
+
+        '
+      security:
+      - bearerAuth: []
+      x-gateway:
+        routeId: ocr-get-job
+        timeoutMs: 10000
+        exposure: public
+        maxBodyBytes: 1048576
+      parameters:
+      - $ref: '#/components/parameters/OcrCorrelationId'
+      - $ref: ../../common/v1/components.yaml#/components/parameters/TraceParent
+      responses:
+        '200':
+          description: Current state of the job.
+          headers:
+            X-Correlation-ID:
+              $ref: ../../common/v1/components.yaml#/components/headers/X-Correlation-ID
+            Retry-After:
+              $ref: ../../common/v1/components.yaml#/components/headers/Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcrJob'
+              examples:
+                processing:
+                  summary: In progress
+                  value:
+                    jobId: 0b8d3f0e-6a1c-4c58-9d54-0f3b1c1a7e22
+                    status: processing
+                    progress:
+                      pagesProcessed: 3
+                      pagesTotal: 12
+                    attempts: 1
+                    createdAt: '2026-10-12T15:04:05Z'
+                    startedAt: '2026-10-12T15:04:07Z'
+                failed:
+                  summary: Failed (terminal)
+                  value:
+                    jobId: 0b8d3f0e-6a1c-4c58-9d54-0f3b1c1a7e22
+                    status: failed
+                    attempts: 3
+                    createdAt: '2026-10-12T15:04:05Z'
+                    startedAt: '2026-10-12T15:04:07Z'
+                    finishedAt: '2026-10-12T15:05:40Z'
+                    failure:
+                      code: OCR_ENCRYPTED_DOCUMENT
+                      message: The PDF is password protected.
+                      retryable: false
+        '400':
+          $ref: ../../common/v1/components.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ../../common/v1/components.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ../../common/v1/components.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ../../common/v1/components.yaml#/components/responses/NotFound
+        '429':
+          $ref: ../../common/v1/components.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ../../common/v1/components.yaml#/components/responses/InternalServerError
+        '503':
+          $ref: ../../common/v1/components.yaml#/components/responses/ServiceUnavailable
+      x-required-roles:
+      - ocr:job-read
+  /v1/ocr/jobs/{jobId}/cancel:
+    parameters:
+    - $ref: '#/components/parameters/JobId'
+    post:
+      tags:
+      - OCR Jobs
+      operationId: cancelOcrJob
+      summary: Cancel an OCR job
+      description: 'Cancels a job that is `queued` or `processing`. Cancelling a job that is
+
+        already `cancelled` is a no-op that returns `200`. Cancelling a job in
+
+        another terminal state (`succeeded`, `failed`) returns
+
+        `409 OCR_JOB_ALREADY_FINISHED`.
+
+        '
+      security:
+      - bearerAuth: []
+      x-gateway:
+        routeId: ocr-cancel-job
+        timeoutMs: 10000
+        exposure: public
+        maxBodyBytes: 1048576
+      parameters:
+      - $ref: '#/components/parameters/OcrCorrelationId'
+      - $ref: ../../common/v1/components.yaml#/components/parameters/TraceParent
+      responses:
+        '200':
+          description: Job is cancelled.
+          headers:
+            X-Correlation-ID:
+              $ref: ../../common/v1/components.yaml#/components/headers/X-Correlation-ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcrJob'
+        '400':
+          $ref: ../../common/v1/components.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ../../common/v1/components.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ../../common/v1/components.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ../../common/v1/components.yaml#/components/responses/NotFound
+        '409':
+          $ref: ../../common/v1/components.yaml#/components/responses/Conflict
+        '429':
+          $ref: ../../common/v1/components.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ../../common/v1/components.yaml#/components/responses/InternalServerError
+        '503':
+          $ref: ../../common/v1/components.yaml#/components/responses/ServiceUnavailable
+      x-required-roles:
+      - ocr:job-cancel
+  /v1/ocr/jobs/{jobId}/result:
+    parameters:
+    - $ref: '#/components/parameters/JobId'
+    get:
+      tags:
+      - OCR Results
+      operationId: getOcrResult
+      summary: Get the extracted text and metadata of a finished job
+      description: 'Available only when the job `status` is `succeeded`. For any other
+
+        status the response is `409 OCR_JOB_NOT_SUCCEEDED` (the `detail` states
+
+        the current status). After the retention period (`expiresAt`) the
+
+        result is purged and `410 RESULT_EXPIRED` is returned.
+
+        '
+      security:
+      - bearerAuth: []
+      x-gateway:
+        routeId: ocr-get-result
+        timeoutMs: 15000
+        exposure: public
+        maxBodyBytes: 1048576
+      parameters:
+      - $ref: '#/components/parameters/OcrCorrelationId'
+      - $ref: ../../common/v1/components.yaml#/components/parameters/TraceParent
+      responses:
+        '200':
+          description: OCR result.
+          headers:
+            X-Correlation-ID:
+              $ref: ../../common/v1/components.yaml#/components/headers/X-Correlation-ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcrResult'
+        '400':
+          $ref: ../../common/v1/components.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ../../common/v1/components.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ../../common/v1/components.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ../../common/v1/components.yaml#/components/responses/NotFound
+        '409':
+          $ref: ../../common/v1/components.yaml#/components/responses/Conflict
+        '410':
+          $ref: ../../common/v1/components.yaml#/components/responses/Gone
+        '429':
+          $ref: ../../common/v1/components.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ../../common/v1/components.yaml#/components/responses/InternalServerError
+        '503':
+          $ref: ../../common/v1/components.yaml#/components/responses/ServiceUnavailable
+      x-required-roles:
+      - ocr:job-read
+  /v1/ocr/jobs/{jobId}/result/artifact:
+    parameters:
+    - $ref: '#/components/parameters/JobId'
+    get:
+      tags:
+      - OCR Results
+      operationId: downloadOcrArtifact
+      summary: Download the searchable PDF produced by a job
+      description: 'Streams the OCR''d (optionally PDF/A) file. `404` if the job produced no
+
+        artifact (e.g. `mode = skip_noarchive`). Same `409`/`410` semantics as
+
+        `getOcrResult`. Clients SHOULD verify the body against
+
+        `OcrResult.artifact.sha256`.
+
+        '
+      security:
+      - bearerAuth: []
+      x-gateway:
+        routeId: ocr-download-artifact
+        timeoutMs: 120000
+        exposure: public
+        maxBodyBytes: 1048576
+      parameters:
+      - $ref: '#/components/parameters/OcrCorrelationId'
+      - $ref: ../../common/v1/components.yaml#/components/parameters/TraceParent
+      responses:
+        '200':
+          description: The searchable document.
+          headers:
+            X-Correlation-ID:
+              $ref: ../../common/v1/components.yaml#/components/headers/X-Correlation-ID
+            Content-Disposition:
+              schema:
+                type: string
+              example: attachment; filename="invoice-0042.pdf"
+            Content-Length:
+              schema:
+                type: integer
+                format: int64
+          content:
+            application/pdf:
+              schema:
+                type: string
+                contentMediaType: application/pdf
+        '400':
+          $ref: ../../common/v1/components.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ../../common/v1/components.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ../../common/v1/components.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ../../common/v1/components.yaml#/components/responses/NotFound
+        '409':
+          $ref: ../../common/v1/components.yaml#/components/responses/Conflict
+        '410':
+          $ref: ../../common/v1/components.yaml#/components/responses/Gone
+        '429':
+          $ref: ../../common/v1/components.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ../../common/v1/components.yaml#/components/responses/InternalServerError
+        '503':
+          $ref: ../../common/v1/components.yaml#/components/responses/ServiceUnavailable
+      x-required-roles:
+      - ocr:job-read
+  /health/live:
+    get:
+      tags:
+      - Operations
+      operationId: getOcrLiveness
+      summary: Liveness probe
+      description: Process is up. No auth, no correlation ID required, not routed by the gateway.
+      security: []
+      x-gateway:
+        exposure: none
+      responses:
+        '200':
+          description: Alive.
+          content:
+            application/json:
+              schema:
+                $ref: ../../common/v1/components.yaml#/components/schemas/HealthResponse
+  /health/ready:
+    get:
+      tags:
+      - Operations
+      operationId: getOcrReadiness
+      summary: Readiness probe
+      description: Reports whether broker and object storage are reachable. No auth; not routed by the
+        gateway.
+      security: []
+      x-gateway:
+        exposure: none
+      responses:
+        '200':
+          description: Ready to accept traffic.
+          content:
+            application/json:
+              schema:
+                $ref: ../../common/v1/components.yaml#/components/schemas/HealthResponse
+        '503':
+          description: Not ready.
+          content:
+            application/json:
+              schema:
+                $ref: ../../common/v1/components.yaml#/components/schemas/HealthResponse
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: ../../common/v1/components.yaml#/components/securitySchemes/bearerAuth
+  parameters:
+    OcrCorrelationId:
+      name: X-Correlation-ID
+      in: header
+      required: false
+      description: >-
+        Optional for OCR requests. If omitted, the OCR API generates an identifier
+        and returns it in X-Correlation-ID. A supplied value must be valid;
+        invalid or duplicated values return 400 INVALID_CORRELATION_ID.
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+        pattern: ^[A-Za-z0-9._:-]+$
+      example: corr-01J9M4K8P7Q2
+    JobId:
+      name: jobId
+      in: path
+      required: true
+      description: OCR job identifier.
+      schema:
+        type: string
+        format: uuid
+      example: 0b8d3f0e-6a1c-4c58-9d54-0f3b1c1a7e22
+  schemas:
+    OcrJobUploadRequest:
+      type: object
+      description: Multipart form fields for a file upload.
+      required:
+      - file
+      properties:
+        file:
+          type: string
+          contentMediaType: application/octet-stream
+          description: The document to OCR (max 50 MiB).
+        documentId:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 'Monolith document id, when the document already exists there. Optional,
+
+            because in the legacy flow OCR runs *before* the Document row is created.
+
+            '
+        clientReference:
+          type: string
+          maxLength: 128
+          description: Opaque caller reference (e.g. the monolith's consumption task id). Echoed in the
+            job and in events.
+        options:
+          $ref: '#/components/schemas/OcrOptions'
+    OcrJobByReferenceRequest:
+      type: object
+      required:
+      - source
+      properties:
+        source:
+          type: object
+          required:
+          - storageUri
+          properties:
+            storageUri:
+              type: string
+              format: uri
+              description: 'URI of an object in shared object storage (e.g. `s3://bucket/key`)
+
+                that the OCR service is authorized to read.
+
+                '
+            mimeType:
+              type: string
+              enum:
+              - application/pdf
+              - image/jpeg
+              - image/png
+              - image/tiff
+              - image/webp
+              - image/bmp
+              - image/gif
+        documentId:
+          type: integer
+          format: int64
+          minimum: 1
+        clientReference:
+          type: string
+          maxLength: 128
+        options:
+          $ref: '#/components/schemas/OcrOptions'
+    OcrOptions:
+      type: object
+      description: 'OCR options. All optional; API defaults preserve the previous v1 behavior. The ACL
+
+        explicitly requests the Paperless `auto` mode when that is the configured parser behavior.
+
+        The `OcrJob.options` field returns the **effective** values.
+
+        '
+      additionalProperties: false
+      properties:
+        languages:
+          type: array
+          minItems: 1
+          maxItems: 5
+          uniqueItems: true
+          default:
+          - eng
+          items:
+            type: string
+            pattern: ^[a-z]{3}(_[A-Za-z]+)?$
+            description: Tesseract language code, e.g. `eng`, `spa`, `chi_sim`.
+          example:
+          - spa
+          - eng
+        mode:
+          type: string
+          enum:
+          - auto
+          - off
+          - skip
+          - redo
+          - force
+          - skip_noarchive
+          default: skip
+          description: '`auto`: match Paperless behavior: a PDF is born-digital when normalized text
+
+            exists and the PDF is tagged (`/MarkInfo/Marked`) or contains more than 50 characters.
+
+            Skip OCR when no archive is requested; when an archive is requested, preserve existing PDF
+
+            text and OCR scanned pages. `off`: never run OCR; return extracted PDF text when
+
+            present and optionally create the requested rendition without OCR. `skip`: OCR
+
+            only pages without text. `redo`: redo OCR, keep existing
+
+            text where possible. `force`: rasterize and OCR everything.
+
+            `skip_noarchive`: like `skip`, but never produce an archive file.
+
+            '
+        produceArchive:
+          type: boolean
+          default: true
+          description: Whether to retain and publish the generated PDF artifact. For mode `off`,
+
+            this controls whether the non-OCR PDF rendition is returned.
+        outputType:
+          type: string
+          enum:
+          - pdf
+          - pdfa
+          - pdfa-1
+          - pdfa-2
+          - pdfa-3
+          default: pdfa
+        clean:
+          type: string
+          enum:
+          - none
+          - clean
+          - clean-final
+          default: clean
+        deskew:
+          type: boolean
+          default: true
+        rotatePages:
+          type: boolean
+          default: true
+        rotatePagesThreshold:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+          default: 12
+          description: Minimum Tesseract confidence required before automatic page rotation.
+        pages:
+          type: string
+          pattern: ^[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*$
+          description: Page selection, e.g. `1-5,8`. Omit for all pages.
+          example: 1-5,8
+        imageDpi:
+          type: integer
+          minimum: 72
+          maximum: 1200
+          description: Fallback DPI for images without usable resolution metadata; embedded image DPI takes precedence.
+        maxImagePixels:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 1000000000
+          description: Maximum decoded image pixels passed to OCRmyPDF. Zero disables the OCRmyPDF limit; omit to use its default.
+        colorConversionStrategy:
+          type: string
+          enum:
+          - CMYK
+          - Gray
+          - LeaveColorUnchanged
+          - RGB
+          - UseDeviceIndependentColor
+          default: RGB
+          description: Ghostscript color conversion strategy used for PDF/A output.
+    OcrJobStatus:
+      type: string
+      enum:
+      - queued
+      - processing
+      - succeeded
+      - failed
+      - cancelled
+      description: '`queued` → `processing` → `queued` (bounded retry) | `succeeded` | `failed`;
+
+        `queued`/`processing` → `cancelled`. `succeeded`, `failed` and `cancelled` are terminal.
+
+        '
+    OcrJob:
+      type: object
+      required:
+      - jobId
+      - status
+      - options
+      - attempts
+      - createdAt
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/OcrJobStatus'
+        documentId:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        clientReference:
+          type:
+          - string
+          - 'null'
+          maxLength: 128
+        source:
+          type: object
+          required:
+          - kind
+          properties:
+            kind:
+              type: string
+              enum:
+              - upload
+              - reference
+            filename:
+              type: string
+            mimeType:
+              type: string
+            sizeBytes:
+              type: integer
+              format: int64
+            pageCount:
+              type: integer
+              minimum: 1
+        options:
+          $ref: '#/components/schemas/OcrOptions'
+        progress:
+          type: object
+          description: Present while `processing`.
+          required:
+          - pagesProcessed
+          - pagesTotal
+          properties:
+            pagesProcessed:
+              type: integer
+              minimum: 0
+            pagesTotal:
+              type: integer
+              minimum: 0
+        attempts:
+          type: integer
+          minimum: 0
+          description: Processing attempts so far (automatic retries on retryable failures).
+        failure:
+          $ref: '#/components/schemas/OcrFailure'
+        createdAt:
+          type: string
+          format: date-time
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          description: When the result and artifact will be purged.
+      example:
+        jobId: 0b8d3f0e-6a1c-4c58-9d54-0f3b1c1a7e22
+        status: queued
+        options:
+          languages:
+          - eng
+          mode: skip
+          outputType: pdfa
+          clean: clean
+          deskew: true
+          rotatePages: true
+          rotatePagesThreshold: 12
+          colorConversionStrategy: RGB
+        attempts: 0
+        createdAt: '2026-10-12T15:04:05Z'
+    OcrFailure:
+      type: object
+      description: Present when `status = failed`.
+      required:
+      - code
+      - message
+      - retryable
+      properties:
+        code:
+          type: string
+          description: Service-specific code.
+          enum:
+          - OCR_ENGINE_ERROR
+          - OCR_UNREADABLE_DOCUMENT
+          - OCR_ENCRYPTED_DOCUMENT
+          - OCR_TIMEOUT
+          - OCR_SOURCE_NOT_FOUND
+        message:
+          type: string
+        retryable:
+          type: boolean
+          description: Whether resubmitting the same document may succeed.
+    OcrResult:
+      type: object
+      required:
+      - jobId
+      - text
+      - pageCount
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        documentId:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        clientReference:
+          type:
+          - string
+          - 'null'
+        text:
+          type: string
+          description: Full extracted text (UTF-8, pages separated by form feed `\f`).
+        pageCount:
+          type: integer
+          minimum: 1
+        averageConfidence:
+          type:
+          - number
+          - 'null'
+          minimum: 0
+          maximum: 1
+          description: Mean OCR confidence, if the engine reports it.
+        artifact:
+          type:
+          - object
+          - 'null'
+          description: Searchable PDF. `null` when none was produced (see `mode`).
+          required:
+          - href
+          - mimeType
+          - sizeBytes
+          - sha256
+          properties:
+            href:
+              type: string
+              format: uri-reference
+              example: /v1/ocr/jobs/0b8d3f0e-6a1c-4c58-9d54-0f3b1c1a7e22/result/artifact
+            mimeType:
+              type: string
+              const: application/pdf
+            sizeBytes:
+              type: integer
+              format: int64
+            sha256:
+              type: string
+              pattern: ^[a-f0-9]{64}$
+        warnings:
+          type: array
+          items:
+            type: string
+        completedAt:
+          type: string
+          format: date-time
+    OcrJobPage:
+      type: object
+      required:
+      - items
+      - pagination
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OcrJob'
+        pagination:
+          $ref: ../../common/v1/components.yaml#/components/schemas/PageMeta

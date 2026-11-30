@@ -1,0 +1,8 @@
+FROM python:3.12-alpine
+
+WORKDIR /workspace
+COPY configurator-requirements.txt /workspace/requirements.txt
+RUN pip install --no-cache-dir -r /workspace/requirements.txt
+COPY scripts/ /workspace/scripts/
+COPY kong/ /workspace/kong/
+ENTRYPOINT ["python", "/workspace/scripts/configure_integrated.py"]

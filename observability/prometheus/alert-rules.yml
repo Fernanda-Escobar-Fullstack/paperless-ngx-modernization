@@ -1,0 +1,75 @@
+groups:
+  - name: codeforce-service-health
+    rules:
+      - alert: PaperlessServiceUnavailable
+        expr: up{job=~"kong|ocr-api|ocr-acl|ocr-control|search-api|search-acl|containers|host|alertmanager"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          team: codeforce
+        annotations:
+          summary: "{{ $labels.job }} is unavailable"
+          description: "Prometheus cannot scrape {{ $labels.job }} at {{ $labels.instance }} for at least one minute. Check the container health and service logs."
+
+  - name: codeforce-host-resources
+    rules:
+      - alert: PaperlessHostCpuHigh
+        expr: 100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{job="host", mode="idle"}[5m]))) > 85
+        for: 5m
+        labels:
+          severity: warning
+          team: codeforce
+        annotations:
+          summary: "Host CPU usage is high"
+          description: "CPU usage on {{ $labels.instance }} has remained above 85% for five minutes (current: {{ printf \"%.1f\" $value }}%). Check container CPU usage and recent workload changes."
+
+      - alert: PaperlessHostMemoryHigh
+        expr: 100 * (1 - (node_memory_MemAvailable_bytes{job="host"} / node_memory_MemTotal_bytes{job="host"})) > 90
+        for: 5m
+        labels:
+          severity: critical
+          team: codeforce
+        annotations:
+          summary: "Host memory usage is critical"
+          description: "Memory usage on {{ $labels.instance }} has remained above 90% for five minutes (current: {{ printf \"%.1f\" $value }}%). Identify containers with high working-set memory before the host runs out of memory."
+
+  - name: codeforce-ocr-runtime
+    rules:
+      - alert: OcrWorkerStopped
+        expr: ocr_worker_ready == 0
+        for: 2m
+        labels:
+          severity: critical
+          team: codeforce
+          service: ocr
+        annotations:
+          summary: "No OCR worker is ready"
+          description: "No OCR worker has answered the readiness probe for two minutes. Check the worker container and broker connectivity."
+
+      - alert: OcrBacklogHigh
+        expr: ocr_jobs_backlog > 10
+        for: 10m
+        labels:
+          severity: warning
+          team: codeforce
+          service: ocr
+        annotations:
+          summary: "OCR backlog is sustained above 10 jobs"
+          description: "The OCR queue has contained more than 10 queued or processing jobs for ten minutes (current: {{ printf \"%.0f\" $value }})."
+
+      - alert: OcrFailureRateHigh
+        expr: |
+          (
+            sum(rate(ocr_jobs_total{status="failed"}[10m]))
+            /
+            clamp_min(sum(rate(ocr_jobs_total{status=~"succeeded|failed"}[10m])), 0.001)
+          ) > 0.10
+          and sum(increase(ocr_jobs_total{status=~"succeeded|failed"}[10m])) >= 5
+        for: 10m
+        labels:
+          severity: warning
+          team: codeforce
+          service: ocr
+        annotations:
+          summary: "OCR failure rate is sustained above 10 percent"
+          description: "More than 10 percent of at least five terminal OCR jobs have failed during the evaluation window."

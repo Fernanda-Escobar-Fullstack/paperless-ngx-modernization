@@ -1,0 +1,42 @@
+services:
+  search-service:
+    image: ${SEARCH_SERVICE_IMAGE:?Set SEARCH_SERVICE_IMAGE in .env.images}
+    build: !reset null
+
+  search-acl:
+    image: ${SEARCH_ACL_IMAGE:?Set SEARCH_ACL_IMAGE in .env.images}
+    build: !reset null
+
+  ocr-service:
+    image: ${OCR_SERVICE_IMAGE:?Set OCR_SERVICE_IMAGE in .env.images}
+    build: !reset null
+
+  ocr-control:
+    image: ${OCR_WORKER_IMAGE:?Set OCR_WORKER_IMAGE in .env.images}
+    build: !reset null
+
+  ocr-worker:
+    image: ${OCR_WORKER_IMAGE:?Set OCR_WORKER_IMAGE in .env.images}
+    build: !reset null
+
+  ocr-acl:
+    image: ${OCR_ACL_IMAGE:?Set OCR_ACL_IMAGE in .env.images}
+    build: !reset null
+
+  paperless-user-provisioner:
+    image: ${PAPERLESS_USER_PROVISIONER_IMAGE:?Set PAPERLESS_USER_PROVISIONER_IMAGE in .env.images}
+    build: !reset null
+
+  gateway-configure:
+    image: ${GATEWAY_CONFIGURATOR_IMAGE:?Set GATEWAY_CONFIGURATOR_IMAGE in .env.images}
+    build: !reset null
+
+  kong:
+    image: ${KONG_IMAGE:?Set KONG_IMAGE in .env.images}
+    volumes: !reset []
+
+  paperless-ui:
+    image: ${PAPERLESS_UI_IMAGE:?Set PAPERLESS_UI_IMAGE in .env.images}
+    ports:
+      - "127.0.0.1:5173:8080"
+    restart: unless-stopped
